@@ -1,0 +1,73 @@
+import { createServer, type Server } from 'node:http'
+import { FakeServices } from './fake-services.ts'
+
+/** The fake Google and Resend over HTTP, with a page to read the e-mails that "left". */
+export function serveFakeServices(port: number): { fake: FakeServices; server: Server } {
+  const fake = new FakeServices()
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url!, `http://localhost:${port}`)
+    const chunks: Buffer[] = []
+    for await (const chunk of request) chunks.push(chunk as Buffer)
+    const page = (html: string) =>
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html)
+
+    if (url.pathname === '/') return page(inbox(fake))
+    if (url.pathname === '/mails') {
+      response.writeHead(200, { 'content-type': 'application/json' })
+      return response.end(JSON.stringify(fake.mails))
+    }
+    if (url.pathname === '/google/auth') return page(consent(url))
+
+    const answer = await fake.fetch(url.href, {
+      method: request.method!,
+      headers: Object.entries(request.headers).map(([k, v]) => [k, String(v)] as [string, string]),
+      ...(chunks.length > 0 ? { body: Buffer.concat(chunks).toString() } : {}),
+    })
+    response.writeHead(answer.status, { 'content-type': 'application/json' })
+    response.end(await answer.text())
+  })
+  server.listen(port, '127.0.0.1')
+  return { fake, server }
+}
+
+const frame = (title: string, body: string) =>
+  `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>body{font:16px/1.5 system-ui;max-width:680px;margin:32px auto;padding:0 16px}iframe{width:100%;height:420px;border:1px solid #ccc;border-radius:8px}summary{cursor:pointer;padding:8px 0}</style><h1>${title}</h1>${body}`
+
+function inbox(fake: FakeServices): string {
+  if (fake.mails.length === 0) {
+    return frame(
+      'Correos de prueba',
+      '<p>Todavía no ha salido ninguno. Recarga la página después.</p>',
+    )
+  }
+  const mails = [...fake.mails]
+    .reverse()
+    .map(
+      (mail) =>
+        `<details><summary><b>${escape(mail.subject)}</b><br>${escape(mail.to)}</summary><iframe sandbox="allow-popups allow-top-navigation-by-user-activation" srcdoc="${escape(mail.html.replace('<head>', '<head><base target="_blank">'))}"></iframe></details>`,
+    )
+  return frame('Correos de prueba', mails.join(''))
+}
+
+function consent(url: URL): string {
+  const back = (extra: Record<string, string>) => {
+    const target = new URL(url.searchParams.get('redirect_uri')!)
+    target.search = new URLSearchParams({
+      ...extra,
+      state: url.searchParams.get('state')!,
+    }).toString()
+    return escape(target.href)
+  }
+  return frame(
+    'Google de prueba',
+    `<p>Aquí Google pediría permiso para ver cuándo estás en algo y crear las citas.</p><p><a href="${back({ code: 'fake' })}">Permitir</a> · <a href="${back({ error: 'access_denied' })}">No permitir</a></p>`,
+  )
+}
+
+function escape(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+}

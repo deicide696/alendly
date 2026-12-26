@@ -14,13 +14,17 @@
     "node": ">=22.19"
   },
   "scripts": {
+    "dev": "node scripts/dev.ts",
+    "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "secrets": "node scripts/new-secrets.ts",
     "config:check": "node scripts/apply-config.ts --check",
-    "config:apply": "node scripts/apply-config.ts"
+    "config:apply": "node scripts/apply-config.ts",
+    "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {
     "hono": "^5.0.6",
