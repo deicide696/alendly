@@ -11,7 +11,8 @@
         "background": "#f4f2ec",
         "surface": "#ffffff",
         "text": "#1d2421"
-      }
+      },
+      "fonts": { "heading": { "family": "Georgia" } }
     },
     "locale": "es-CO",
     "texts": {
