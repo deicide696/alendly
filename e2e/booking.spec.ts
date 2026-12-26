@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { bookAsNew, HOST, mails, nextMail, pickTime, signIn } from './helpers.ts'
 
+test('la página lleva los colores y las letras de la marca', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-family', /^Georgia/)
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 242, 236)')
+})
+
 test('una persona nueva reserva, mueve y cancela @computador', async ({ page }, { project }) => {
   const email = `marta-${project.name}@example.com`
   const { time, link } = await bookAsNew(page, email)

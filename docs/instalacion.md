@@ -33,6 +33,7 @@ Copia `wrangler.jsonc` a `wrangler.local.jsonc`, que Git ignora, y cambia en la 
   "routes": [{ "pattern": "agenda.midominio.com", "custom_domain": true }],
   "vars": {
     "ENVIRONMENT": "production",
+    "DEFAULT_PROJECT": "mi-consultorio",
     "PUBLIC_ORIGIN": "https://agenda.midominio.com",
     "GOOGLE_CLIENT_ID": "…",
     "TURNSTILE_SITE_KEY": "…",
@@ -40,7 +41,7 @@ Copia `wrangler.jsonc` a `wrangler.local.jsonc`, que Git ignora, y cambia en la 
 }
 ```
 
-El dominio tiene que estar activo en Cloudflare y esa dirección no puede tener ya un registro CNAME.
+`DEFAULT_PROJECT` es el `slug` de tu `alendly.json`, y `PUBLIC_ORIGIN`, la dirección que llevan los enlaces de los correos. El dominio tiene que estar activo en Cloudflare y esa dirección no puede tener ya un registro CNAME.
 
 ## 2. La llave
 
@@ -105,7 +106,7 @@ Lee las notas de la versión y repite el paso 6. Las migraciones van siempre ant
 
 ## Desde un repositorio privado
 
-Si tu configuración vive aparte, guarda allí `alendly.json`, el logo y tu `wrangler.local.jsonc`, y publica desde una versión etiquetada de Alendly: clona esa etiqueta, copia los archivos dentro y corre el paso 6. Para probar cambios sin tocar la agenda real, usa otro archivo de Wrangler con otro `name`, otra base de datos, otra dirección y otra llave.
+Si tu configuración vive aparte, guarda allí `alendly.json`, el logo y tu `wrangler.local.jsonc`, y publica desde una versión etiquetada de Alendly: clona esa etiqueta, copia los archivos dentro y corre el paso 6. Para probar cambios sin tocar la agenda real, usa otro archivo de Wrangler con otro `name`, otra base de datos, otra dirección (en `routes` y en `PUBLIC_ORIGIN`) y otra llave.
 
 ## Copias y llave
 

@@ -35,7 +35,9 @@ Aplicarlo otra vez no duplica nada:
 
 ## `hostname` y `forbiddenWords`
 
-`hostname` es la dirección donde responde la agenda, como `agenda.midominio.com`. `forbiddenWords` son palabras que el nombre discreto no puede llevar, como la profesión: la revisión falla si aparecen.
+`hostname` solo hace falta cuando un mismo Worker atiende varias agendas: es la dirección de esta, como `agenda.midominio.com`. Con una sola, déjalo fuera: la dirección va en `PUBLIC_ORIGIN`, que cambia en cada ambiente.
+
+`forbiddenWords` son palabras que el nombre discreto no puede llevar, como la profesión: la revisión falla si aparecen.
 
 ## `initial`
 
