@@ -243,7 +243,7 @@ describe('abuse', () => {
 
 describe('the page', () => {
   const html =
-    '<!doctype html><html lang="es"><head><title>Alendly</title><!--project--></head></html>'
+    '<!doctype html><html lang="es"><head><title>Alendly</title><link rel="stylesheet" href="/assets/a.css"></head></html>'
 
   beforeEach(() => {
     w.env.ASSETS = { fetch: async () => new Response(html) }
@@ -270,6 +270,11 @@ describe('the page', () => {
     const { body } = await w.api('/')
     expect(body).not.toContain('<script>alert')
     expect(body).toContain('<title>&lt;b>&quot;x&quot;&lt;/b></title>')
+  })
+
+  test('the brand comes after the styles of Alendly, so it wins', async () => {
+    const { body } = await w.api('/')
+    expect(body.indexOf('--font-heading')).toBeGreaterThan(body.indexOf('/assets/a.css'))
   })
 
   test('an unknown address is not served without a default project', async () => {

@@ -28,11 +28,11 @@ const MEET_PATIENCE = 10 * MINUTE
  * Does what is due. It runs right after each request that queues something and once a minute, so
  * whatever failed or was left halfway is picked up by itself.
  */
-export async function runJobs(s: Services, origin: string, limit = 10): Promise<number> {
+export async function runJobs(s: Services, requestOrigin?: string, limit = 10): Promise<number> {
   const jobs = await claimJobs(s.db, s.now, limit)
   for (const job of jobs) {
     try {
-      const wait = await runJob(s, job, origin)
+      const wait = await runJob(s, job, requestOrigin)
       if (wait) await postponeJob(s.db, job.id, s.now + wait)
       else await finishJob(s.db, job.id, s.now)
     } catch (error) {
@@ -63,11 +63,17 @@ export async function clean(s: Services): Promise<void> {
 }
 
 /** Returns how long to wait before trying again, or nothing when it is done. */
-async function runJob(s: Services, job: Job, fallbackOrigin: string): Promise<number | void> {
+async function runJob(
+  s: Services,
+  job: Job,
+  requestOrigin: string | undefined,
+): Promise<number | void> {
   const project = await projectById(s.db, job.project_id)
   if (!project) return
   const { settings } = project
-  const origin = await projectOrigin(s.db, project.id, fallbackOrigin)
+  const origin = s.env.PUBLIC_ORIGIN || (await projectOrigin(s.db, project.id)) || requestOrigin
+  // An e-mail whose links lead nowhere is worse than one that waits.
+  if (!origin) throw new ServiceError('address_not_configured')
   const text = messages(settings)
 
   switch (job.kind) {

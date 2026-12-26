@@ -19,12 +19,13 @@ export async function servePage(c: Ctx): Promise<Response> {
       '<title>Alendly</title>',
       () => `<title>${escape(project.settings.brand.name)}</title>`,
     )
+    // Last of the head: what the brand says goes over the styles of Alendly.
     .replace(
-      '<!--project-->',
+      '</head>',
       () =>
         `<style nonce="${nonce}">${brandCss(project)}</style>` +
         // "<" is the only character that could close the element from inside.
-        `<script type="application/json" id="project">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`,
+        `<script type="application/json" id="project">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script></head>`,
     )
   return new Response(c.req.method === 'HEAD' ? null : html, {
     status: 200,
