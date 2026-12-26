@@ -16,25 +16,26 @@ import { ConfigError, loadConfig } from '../src/config/load.ts'
 import { configToSql } from '../src/config/to-sql.ts'
 
 const args = process.argv.slice(2)
-const [path] = args
 const take = (flag: string) => {
   const at = args.indexOf(flag)
   if (at >= 0) args.splice(at, 1)
   return at >= 0
 }
 
-if (!path || path.startsWith('-'))
-  fail('Uso: apply-config.ts <alendly.json> --check|--local|--remote')
-args.shift()
+// Ours come out first: the scripts of package.json put `--check` before the file.
 const check = take('--check')
 const resetRules = take('--reset-rules')
+const path = args.shift()
+if (!path || path.startsWith('-')) {
+  fail('Uso: apply-config.ts <alendly.json> --check|--local|--remote')
+}
 if (!check && !args.includes('--local') && !args.includes('--remote')) {
   fail('Di dónde: --local para esta máquina o --remote para la base publicada.')
 }
 
 let sql: string[]
 try {
-  const { config, files } = loadConfig(path!)
+  const { config, files } = loadConfig(path)
   sql = configToSql(config, files, { now: Date.now(), resetRules })
   console.log(`${path}: todo en orden (proyecto «${config.slug}»).`)
 } catch (error) {

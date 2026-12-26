@@ -10,7 +10,10 @@ export interface Env {
   ENVIRONMENT?: string
   /** Project served when no project has the hostname of the request. */
   DEFAULT_PROJECT?: string
-  /** Address of this Worker, for the links of a project without a hostname of its own. */
+  /**
+   * Address of this installation for the links it sends, over the hostname of the project: a copy
+   * for tests must not lead to the real agenda. Empty where one Worker serves several projects.
+   */
   PUBLIC_ORIGIN?: string
   TURNSTILE_SITE_KEY?: string
   GOOGLE_CLIENT_ID?: string
