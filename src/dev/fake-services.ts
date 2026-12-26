@@ -1,0 +1,141 @@
+/**
+ * A Google and a Resend of our own, in memory: `pnpm dev` and the tests run the whole product
+ * without an account anywhere. They answer what the real ones answer to the calls Alendly makes.
+ */
+
+export interface SentMail {
+  to: string
+  subject: string
+  text: string
+  html: string
+  id: string
+}
+
+export interface FakeEvent {
+  id: string
+  status: string
+  summary: string
+  description: string
+  start: { dateTime: string }
+  end: { dateTime: string }
+  attendees: { email: string }[]
+  hangoutLink?: string
+}
+
+const SCOPES =
+  'openid email https://www.googleapis.com/auth/calendar.events.freebusy https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly'
+
+export class FakeServices {
+  readonly mails: SentMail[] = []
+  readonly events = new Map<string, FakeEvent>()
+  /** Things of the host that are in their calendar and are not appointments. */
+  busy: { start: string; end: string }[] = []
+  /** How many times Google wrote to the guests. */
+  invitations = 0
+  revoked = false
+  /** Answer this status to every call of a service, to see what happens. */
+  failing: { google?: number | undefined; mail?: number | undefined } = {}
+  grantedScopes = SCOPES
+  meetIsLate = false
+
+  readonly fetch = async (input: string, init: RequestInit = {}): Promise<Response> => {
+    const url = new URL(input)
+    const path = url.pathname
+    if (path.endsWith('/emails')) return this.#mail(init)
+    if (this.failing.google) return json({ error: 'fake' }, this.failing.google)
+    if (path.endsWith('/token')) return this.#token(init)
+    if (path.endsWith('/revoke')) return json({})
+    if (path.endsWith('/calendarList')) {
+      return json({
+        items: [
+          { id: 'profesional@example.com', summary: 'Personal', primary: true },
+          { id: 'familia@group.calendar.google.com', summary: 'Familia' },
+        ],
+      })
+    }
+    if (path.endsWith('/freeBusy')) return this.#freeBusy(init)
+    const event = path.match(/\/calendars\/[^/]+\/events(?:\/([^/]+))?$/)
+    if (event) return this.#event(event[1], init)
+    return json({ error: 'unknown call to the fake services' }, 404)
+  }
+
+  #mail(init: RequestInit): Response {
+    if (this.failing.mail) return json({ error: 'fake' }, this.failing.mail)
+    const id = new Headers(init.headers).get('idempotency-key') ?? ''
+    if (!this.mails.some((mail) => mail.id === id)) {
+      const body = JSON.parse(String(init.body)) as {
+        to: string[]
+        subject: string
+        text: string
+        html: string
+      }
+      this.mails.push({ ...body, to: body.to[0]!, id })
+    }
+    return json({ id })
+  }
+
+  #token(init: RequestInit): Response {
+    const body = new URLSearchParams(String(init.body))
+    if (this.revoked) return json({ error: 'invalid_grant' }, 400)
+    if (body.get('grant_type') === 'refresh_token') return json({ access_token: 'fake-access' })
+    const claims = btoa(JSON.stringify({ email: 'profesional@example.com' }))
+    return json({
+      access_token: 'fake-access',
+      refresh_token: 'fake-refresh',
+      scope: this.grantedScopes,
+      id_token: `x.${claims}.x`,
+    })
+  }
+
+  #freeBusy(init: RequestInit): Response {
+    const body = JSON.parse(String(init.body)) as {
+      items: { id: string }[]
+      timeMin: string
+      timeMax: string
+    }
+    const all = [
+      ...this.busy,
+      ...[...this.events.values()]
+        .filter((event) => event.status === 'confirmed')
+        .map((event) => ({ start: event.start.dateTime, end: event.end.dateTime })),
+    ].filter((x) => x.end > body.timeMin && x.start < body.timeMax)
+    return json({
+      calendars: Object.fromEntries(
+        body.items.map(({ id }, i) => [id, { busy: i === 0 ? all : [] }]),
+      ),
+    })
+  }
+
+  #event(id: string | undefined, init: RequestInit): Response {
+    const method = init.method ?? 'GET'
+    if (method === 'POST') {
+      const body = JSON.parse(String(init.body)) as FakeEvent
+      if (this.events.has(body.id)) return json({ error: 'duplicate' }, 409)
+      this.invitations++
+      const link = `https://meet.google.com/${body.id.slice(0, 3)}-${body.id.slice(3, 7)}-${body.id.slice(7, 10)}`
+      const event = {
+        ...body,
+        status: 'confirmed',
+        ...(this.meetIsLate ? {} : { hangoutLink: link }),
+      }
+      this.events.set(body.id, event)
+      return json(event)
+    }
+    const event = id ? this.events.get(id) : undefined
+    if (!event) return json({ error: 'not found' }, 404)
+    if (method === 'GET') return json(event)
+    if (method === 'DELETE') {
+      if (event.status === 'cancelled') return json({ error: 'gone' }, 410)
+      event.status = 'cancelled'
+      this.invitations++
+      return new Response(null, { status: 204 })
+    }
+    Object.assign(event, JSON.parse(String(init.body)))
+    this.invitations++
+    return json(event)
+  }
+}
+
+function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status })
+}
