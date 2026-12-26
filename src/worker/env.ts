@@ -1,0 +1,46 @@
+/** The part of a D1 database that Alendly uses. */
+export type Database = import('@cloudflare/workers-types').D1Database
+
+export interface Env {
+  DB: Database
+  ASSETS?: { fetch(input: string | URL | Request): Promise<Response> }
+  /** Optional Cloudflare rate limiter for the listing of slots, which reads the calendar live. */
+  SLOTS_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> }
+
+  ENVIRONMENT?: string
+  /** Project served when no project has the hostname of the request. */
+  DEFAULT_PROJECT?: string
+  /** Address of this Worker, for the links of a project without a hostname of its own. */
+  PUBLIC_ORIGIN?: string
+  TURNSTILE_SITE_KEY?: string
+  GOOGLE_CLIENT_ID?: string
+  /** Only read when ENVIRONMENT is "development": the fake Google and Resend of `pnpm dev`. */
+  DEV_SERVICES_ORIGIN?: string
+
+  /** 32 random bytes in base64. Everything encrypted or signed hangs from it: never lose it. */
+  ALENDLY_SECRET: string
+  GOOGLE_CLIENT_SECRET?: string
+  RESEND_API_KEY?: string
+  TURNSTILE_SECRET_KEY?: string
+}
+
+export interface Endpoints {
+  googleAuth: string
+  googleToken: string
+  googleRevoke: string
+  googleCalendar: string
+  resend: string
+  turnstile: string
+}
+
+export function endpoints(env: Env): Endpoints {
+  const dev = env.ENVIRONMENT === 'development' ? env.DEV_SERVICES_ORIGIN : undefined
+  return {
+    googleAuth: dev ? `${dev}/google/auth` : 'https://accounts.google.com/o/oauth2/v2/auth',
+    googleToken: dev ? `${dev}/google/token` : 'https://oauth2.googleapis.com/token',
+    googleRevoke: dev ? `${dev}/google/revoke` : 'https://oauth2.googleapis.com/revoke',
+    googleCalendar: dev ? `${dev}/google/calendar/v3` : 'https://www.googleapis.com/calendar/v3',
+    resend: dev ? `${dev}/resend/emails` : 'https://api.resend.com/emails',
+    turnstile: 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "alendly",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma de agendamiento genérica: motor de cupos, página de reserva y panel del profesional sobre Cloudflare Workers y D1.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deicide696/alendly.git"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "secrets": "node scripts/new-secrets.ts",
+    "config:check": "node scripts/apply-config.ts --check",
+    "config:apply": "node scripts/apply-config.ts"
+  },
+  "dependencies": {
+    "hono": "^5.0.6",
+    "luxon": "^3.7.2",
+    "preact": "^11.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@playwright/test": "^1.66.1",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
