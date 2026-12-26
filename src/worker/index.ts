@@ -16,7 +16,7 @@ export default {
 
   /** Once a minute: what is due. Once an hour: the cleaning. */
   async scheduled(controller: { scheduledTime: number }, env: Env): Promise<void> {
-    await runJobs(createServices(env, runtime), env.PUBLIC_ORIGIN ?? '')
+    await runJobs(createServices(env, runtime))
     if (new Date(controller.scheduledTime).getUTCMinutes() === 17) {
       await clean(createServices(env, runtime))
     }

@@ -45,6 +45,7 @@ export async function createWorld(options: { connected?: boolean } = {}): Promis
     ENVIRONMENT: 'development',
     DEV_SERVICES_ORIGIN: 'http://fake',
     DEFAULT_PROJECT: 'ejemplo',
+    PUBLIC_ORIGIN: ORIGIN,
     ALENDLY_SECRET: btoa('0123456789abcdef0123456789abcdef'),
     GOOGLE_CLIENT_ID: 'client',
     GOOGLE_CLIENT_SECRET: 'secret',
@@ -91,7 +92,7 @@ export async function createWorld(options: { connected?: boolean } = {}): Promis
     api,
     pass: async (ms) => {
       clock.now += ms
-      while ((await runJobs(createServices(env, runtime), ORIGIN)) > 0) {
+      while ((await runJobs(createServices(env, runtime))) > 0) {
         /* until nothing is due */
       }
     },

@@ -63,13 +63,13 @@ export async function projectById(db: Database, id: string): Promise<Project | n
   return row ? toProject(row) : null
 }
 
-/** Where a project answers: its own hostname, or the address of this Worker. */
-export async function projectOrigin(db: Database, id: string, fallback: string): Promise<string> {
+/** The address of a project that has a hostname of its own. */
+export async function projectOrigin(db: Database, id: string): Promise<string | null> {
   const hostname = await db
     .prepare('SELECT hostname FROM projects WHERE id = ?')
     .bind(id)
     .first<string>('hostname')
-  return hostname ? `https://${hostname}` : fallback
+  return hostname ? `https://${hostname}` : null
 }
 
 export async function projectFile(

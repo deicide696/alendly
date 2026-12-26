@@ -220,6 +220,27 @@ describe('coming back', () => {
   })
 })
 
+describe('the address in the e-mails', () => {
+  const link = () => w.fake.mails.at(-1)!.text.match(/https?:\S+\/cita#/)![0]
+  const remind = () => w.pass(friday('10:00') - DAY - w.clock.now)
+
+  test('is the one of the project, also when nobody is visiting', async () => {
+    w.env.PUBLIC_ORIGIN = ''
+    await w.db.prepare("UPDATE projects SET hostname = 'agenda.real.example'").run()
+    await bookAsNew(w)
+    await remind()
+    expect(link()).toBe('https://agenda.real.example/cita#')
+  })
+
+  test('is the one of this installation when it has its own', async () => {
+    await w.db.prepare("UPDATE projects SET hostname = 'agenda.real.example'").run()
+    w.env.PUBLIC_ORIGIN = 'https://pruebas.example'
+    await bookAsNew(w)
+    await remind()
+    expect(link()).toBe('https://pruebas.example/cita#')
+  })
+})
+
 describe('the reminder', () => {
   const reminders = () => w.fake.mails.filter((m) => m.subject.startsWith('Recordatorio'))
 
