@@ -14,7 +14,7 @@ export interface LocalPostgres {
 }
 
 /** The only password of a database that lives on this computer and listens to nobody else. */
-const PASSWORD = 'local'
+export const PASSWORD = 'local'
 
 /** The superuser of the server, which in Supabase nobody but them can use. */
 const ADMIN = 'supabase_admin'
