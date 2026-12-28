@@ -21,7 +21,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
   const db = connect(postgres.url('example'))
   await migrate(db)
-  await db`ALTER ROLE alendly_worker LOGIN PASSWORD ${db.unsafe(`'${PASSWORD}'`)}`
+  for (const role of ['alendly_worker', 'alendly_backup']) {
+    await db.unsafe(`ALTER ROLE ${role} LOGIN PASSWORD '${PASSWORD}'`)
+  }
   const { config, files } = loadConfig('config/ejemplo/alendly.json')
   await applyConfig(db, config, files, { now: START })
   await db.end()
