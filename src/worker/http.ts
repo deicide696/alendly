@@ -11,23 +11,30 @@ import { createServices, type Runtime, type Services } from './services.ts'
 
 export type App = {
   Bindings: Env
-  Variables: { s: Services; project: Project; host: Host }
+  Variables: { s: Services; project: Project; host: Host; queued?: boolean }
 }
 export type Ctx = Context<App>
 
-/** Finds the project by the hostname of the request. */
+/**
+ * Finds the project by the hostname of the request. Once the answer is on its way, does what the
+ * request queued and closes its connection to the database.
+ */
 export function withProject(runtime: Runtime): MiddlewareHandler<App> {
   return async (c, next) => {
     const s = createServices(c.env, runtime)
-    const project = await findProject(
-      s.db,
-      new URL(c.req.url).hostname,
-      c.env.DEFAULT_PROJECT || undefined,
-    )
-    if (!project) throw new ApiError(404, 'unknown_project')
-    c.set('s', s)
-    c.set('project', project)
-    await next()
+    try {
+      const { hostname } = new URL(c.req.url)
+      const project = await findProject(s.db, hostname, c.env.DEFAULT_PROJECT || undefined)
+      if (!project) throw new ApiError(404, 'unknown_project')
+      c.set('s', s)
+      c.set('project', project)
+      await next()
+    } finally {
+      const jobs = c.get('queued') ? runJobs(s, origin(c)) : Promise.resolve(0)
+      c.executionCtx.waitUntil(
+        jobs.catch((error: unknown) => logError('jobs', error)).then(() => s.db.end()),
+      )
+    }
   }
 }
 
@@ -49,10 +56,9 @@ export function origin(c: Ctx): string {
   return new URL(c.req.url).origin
 }
 
-/** Does what the request just queued, once the answer is already on its way. */
+/** Asks for the jobs that the request just queued to be done right after it. */
 export function runQueued(c: Ctx): void {
-  const s = c.get('s')
-  c.executionCtx.waitUntil(runJobs(s, origin(c)).catch((error: unknown) => logError('jobs', error)))
+  c.set('queued', true)
 }
 
 export async function limit(

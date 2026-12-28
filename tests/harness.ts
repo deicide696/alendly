@@ -1,13 +1,15 @@
 import { FakeServices } from '../src/dev/fake-services.ts'
 import { createApp } from '../src/worker/app.ts'
-import type { Database, Env } from '../src/worker/env.ts'
+import type { Database } from '../src/worker/db/client.ts'
+import type { Env } from '../src/worker/env.ts'
 import { runJobs } from '../src/worker/jobs.ts'
-import { createRuntime, createServices, type Runtime } from '../src/worker/services.ts'
+import { createRuntime, withServices, type Runtime } from '../src/worker/services.ts'
 import { friday, openDatabase, START } from './database.ts'
 
 export const ORIGIN = 'https://agenda.example.com'
 
 export interface World {
+  /** The database as its owner, to look at it and change it by hand. */
   db: Database
   env: Env
   fake: FakeServices
@@ -33,15 +35,15 @@ export interface Answer {
   headers: Headers
 }
 
-/** A whole Alendly over a real local D1, with the example professional and a clock of its own. */
+/** A whole Alendly over a real Postgres, with the example professional and a clock of its own. */
 export async function createWorld(options: { connected?: boolean } = {}): Promise<World> {
-  const db = await openDatabase()
+  const { db, workerUrl } = await openDatabase()
 
   const fake = new FakeServices()
   const clock = { now: START }
   const runtime = createRuntime({ fetch: fake.fetch, now: () => clock.now })
   const env: Env = {
-    DB: db,
+    HYPERDRIVE: { connectionString: workerUrl },
     ENVIRONMENT: 'development',
     DEV_SERVICES_ORIGIN: 'http://fake',
     DEFAULT_PROJECT: 'ejemplo',
@@ -92,7 +94,7 @@ export async function createWorld(options: { connected?: boolean } = {}): Promis
     api,
     pass: async (ms) => {
       clock.now += ms
-      while ((await runJobs(createServices(env, runtime))) > 0) {
+      while ((await withServices(env, runtime, (s) => runJobs(s))) > 0) {
         /* until nothing is due */
       }
     },

@@ -16,6 +16,7 @@ import { eventTypeById, hostByEmail, listEventTypes, type EventType } from '../d
 import {
   book,
   bookingById,
+  bookingOfRequest,
   bookingsOfContact,
   cancel,
   move,
@@ -130,10 +131,7 @@ publicRoutes.post('/bookings', async (c) => {
   const verified = await clientEmail(c)
 
   // The same request, sent again by a bad connection, gets the same answer.
-  const before = await s.db
-    .prepare('SELECT * FROM bookings WHERE project_id = ? AND idempotency_key = ?')
-    .bind(project.id, body.idempotencyKey)
-    .first<Booking>()
+  const before = await bookingOfRequest(s.db, project.id, body.idempotencyKey)
   if (before) return c.json(await answerFor(c, before, verified !== null))
 
   await limit(c, 'book', ip(c), 20, HOUR)

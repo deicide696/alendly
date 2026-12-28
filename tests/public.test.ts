@@ -10,7 +10,7 @@ beforeEach(async () => {
 const january = { eventType: 'primera-cita', month: '2027-01', timeZone: 'America/Bogota' }
 const slots = async (body: object = january) => (await w.api('/api/slots', body)).body.days
 const count = async (table: string) =>
-  (await w.db.prepare(`SELECT count(*) AS n FROM ${table}`).first<number>('n'))!
+  (await w.db`SELECT * FROM ${w.db(`alendly.${table}`)}`).length
 
 describe('looking for a time', () => {
   test('offers only what the public door opens', async () => {
@@ -93,14 +93,34 @@ describe('booking for the first time', () => {
     expect(await count('bookings')).toBe(0)
   })
 
+  test('60 people at the same moment, each over a connection of their own, and one gets it', async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 60 }, (_, i) => {
+        const email = `persona${i}@example.com`
+        const person = { name: 'Marta Prueba', email, phone: '+57 300 000 0001' }
+        return w.api('/api/bookings', bookingBody({ person }), { ip: `192.0.2.${i}` })
+      }),
+    )
+    expect(answers.filter((answer) => answer.body.outcome === 'sent')).toHaveLength(1)
+    expect(answers.filter((answer) => answer.body.error === 'slot_taken')).toHaveLength(59)
+    expect(await count('bookings')).toBe(1)
+    expect(await count('contacts')).toBe(1)
+    expect(w.fake.events.size).toBe(1)
+    // Every request closed what it opened.
+    expect(
+      await w.db`
+        SELECT pid FROM pg_stat_activity
+         WHERE usename = 'alendly_worker' AND datname = current_database()`,
+    ).toHaveLength(0)
+  })
+
   test('for a minor, the guardian authorizes each time', async () => {
     const minor = { minorName: 'Niña Prueba' }
     expect((await w.api('/api/bookings', bookingBody(minor))).body.error).toBe('guardian_missing')
     await bookAsNew(w, { ...minor, guardian: true })
-    expect(await w.db.prepare('SELECT given_as, version FROM consents').first()).toEqual({
-      given_as: 'guardian',
-      version: '2026-12',
-    })
+    expect(await w.db`SELECT given_as, version FROM alendly.consents`).toEqual([
+      { given_as: 'guardian', version: '2026-12' },
+    ])
   })
 
   test('a companion is invited only where the type allows it', async () => {
@@ -261,12 +281,11 @@ describe('the page', () => {
   })
 
   test('a text of the project cannot open a tag', async () => {
-    await w.db
-      .prepare(
-        `UPDATE projects SET settings = json_set(settings, '$.texts.welcome', ?, '$.brand.name', ?)`,
-      )
-      .bind('</script><script>alert(1)</script>', '<b>"x"</b>')
-      .run()
+    const texts = w.db.json({ welcome: '</script><script>alert(1)</script>' })
+    await w.db`
+      UPDATE alendly.projects SET settings = jsonb_set(
+        settings || jsonb_build_object('texts', settings -> 'texts' || ${texts}::jsonb),
+        '{brand,name}', ${w.db.json('<b>"x"</b>')})`
     const { body } = await w.api('/')
     expect(body).not.toContain('<script>alert')
     expect(body).toContain('<title>&lt;b>&quot;x&quot;&lt;/b></title>')
@@ -280,8 +299,19 @@ describe('the page', () => {
   test('an unknown address is not served without a default project', async () => {
     w.env.DEFAULT_PROJECT = ''
     expect((await w.api('/')).status).toBe(404)
-    await w.db.prepare('UPDATE projects SET hostname = ?').bind(new URL(ORIGIN).hostname).run()
+    await w.db`UPDATE alendly.projects SET hostname = ${new URL(ORIGIN).hostname}`
     expect((await w.api('/')).status).toBe(200)
+  })
+
+  test('says it is out of service when the database does not answer', async () => {
+    w.env.HYPERDRIVE = { connectionString: 'postgres://nobody@127.0.0.1:1/none' }
+    const page = await w.api('/')
+    expect(page.status).toBe(503)
+    expect(page.body).toContain('no está disponible')
+    expect(await w.api('/api/event-types', {})).toMatchObject({
+      status: 500,
+      body: { error: 'unexpected' },
+    })
   })
 
   test('the logo is served with its own fence', async () => {

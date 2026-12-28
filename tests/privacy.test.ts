@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { clean } from '../src/worker/jobs.ts'
-import { createServices } from '../src/worker/services.ts'
+import { withServices } from '../src/worker/services.ts'
 import { friday, MIN } from './database.ts'
 import { bookAsNew, bookingBody, createWorld, signInHost, type World } from './harness.ts'
 
@@ -12,15 +12,12 @@ afterEach(() => vi.restoreAllMocks())
 
 const person = { name: 'Marta Prueba', email: 'marta@example.com', phone: '+57 300 000 0001' }
 const everything = async () => {
-  const { results } = await w.db
-    .prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_cf%' ESCAPE '\\'",
-    )
-    .all<{ name: string }>()
-  const tables = await Promise.all(
-    results.map(({ name }) => w.db.prepare(`SELECT * FROM "${name}"`).all()),
+  const tables = await w.db<{ name: string }[]>`
+    SELECT tablename AS name FROM pg_tables WHERE schemaname = 'alendly'`
+  const rows = await Promise.all(
+    tables.map(({ name }) => w.db`SELECT * FROM ${w.db(`alendly.${name}`)}`),
   )
-  return JSON.stringify(tables.map((t) => t.results))
+  return JSON.stringify(rows)
 }
 
 test('nothing in the database tells who came', async () => {
@@ -84,15 +81,13 @@ test('twelve months after the last appointment, who came is erased', async () =>
   await bookAsNew(w)
   const sweep = async (when: string) => {
     w.clock.now = Date.parse(when)
-    await clean(createServices(w.env, w.runtime))
-    return w.db
-      .prepare(
-        `SELECT (SELECT count(*) FROM contacts) AS contacts,
-                (SELECT count(*) FROM bookings WHERE details_enc IS NOT NULL) AS details,
-                (SELECT count(*) FROM bookings) AS bookings,
-                (SELECT count(*) FROM consents WHERE contact_id IS NULL) AS anonymous`,
-      )
-      .first()
+    await withServices(w.env, w.runtime, clean)
+    const [left] = await w.db`
+      SELECT (SELECT count(*) FROM alendly.contacts) AS contacts,
+             (SELECT count(*) FROM alendly.bookings WHERE details_enc IS NOT NULL) AS details,
+             (SELECT count(*) FROM alendly.bookings) AS bookings,
+             (SELECT count(*) FROM alendly.consents WHERE contact_id IS NULL) AS anonymous`
+    return left
   }
   expect(await sweep('2028-01-08T12:00:00Z')).toEqual({
     contacts: 1,
@@ -111,8 +106,8 @@ test('twelve months after the last appointment, who came is erased', async () =>
 test('the hourly cleaning takes away codes, counters and old jobs', async () => {
   await w.api('/api/access/code', { email: person.email, purpose: 'client' })
   w.clock.now += 8 * 1440 * MIN
-  await clean(createServices(w.env, w.runtime))
+  await withServices(w.env, w.runtime, clean)
   for (const table of ['access_codes', 'rate_limits', 'jobs']) {
-    expect(await w.db.prepare(`SELECT count(*) AS n FROM ${table}`).first('n')).toBe(0)
+    expect(await w.db`SELECT * FROM ${w.db(`alendly.${table}`)}`).toHaveLength(0)
   }
 })

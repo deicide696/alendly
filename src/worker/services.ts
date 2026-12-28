@@ -1,5 +1,6 @@
 import { Vault } from './crypto.ts'
-import { endpoints, type Database, type Endpoints, type Env } from './env.ts'
+import { connect, type Database } from './db/client.ts'
+import { endpoints, type Endpoints, type Env } from './env.ts'
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -13,6 +14,7 @@ export interface Runtime {
 
 export interface Services {
   env: Env
+  /** Opens at the first query, and whoever creates the services closes it. */
   db: Database
   vault: Vault
   to: Endpoints
@@ -34,5 +36,20 @@ const vaults = new Map<string, Vault>()
 export function createServices(env: Env, runtime: Runtime): Services {
   let vault = vaults.get(env.ALENDLY_SECRET)
   if (!vault) vaults.set(env.ALENDLY_SECRET, (vault = new Vault(env.ALENDLY_SECRET)))
-  return { env, db: env.DB, vault, to: endpoints(env), runtime, now: runtime.now() }
+  const db = connect(env.HYPERDRIVE.connectionString)
+  return { env, db, vault, to: endpoints(env), runtime, now: runtime.now() }
+}
+
+/** For work that no request brings, such as the cron. */
+export async function withServices<T>(
+  env: Env,
+  runtime: Runtime,
+  work: (s: Services) => Promise<T>,
+): Promise<T> {
+  const s = createServices(env, runtime)
+  try {
+    return await work(s)
+  } finally {
+    await s.db.end()
+  }
 }

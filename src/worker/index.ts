@@ -2,7 +2,7 @@ import { DateTime } from 'luxon'
 import { createApp } from './app.ts'
 import type { Env } from './env.ts'
 import { clean, runJobs } from './jobs.ts'
-import { createRuntime, createServices } from './services.ts'
+import { createRuntime, withServices } from './services.ts'
 
 const runtime = createRuntime()
 const app = createApp(runtime)
@@ -16,9 +16,9 @@ export default {
 
   /** Once a minute: what is due. Once an hour: the cleaning. */
   async scheduled(controller: { scheduledTime: number }, env: Env): Promise<void> {
-    await runJobs(createServices(env, runtime))
-    if (new Date(controller.scheduledTime).getUTCMinutes() === 17) {
-      await clean(createServices(env, runtime))
-    }
+    await withServices(env, runtime, async (s) => {
+      await runJobs(s)
+      if (new Date(controller.scheduledTime).getUTCMinutes() === 17) await clean(s)
+    })
   },
 }

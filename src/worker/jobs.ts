@@ -13,7 +13,7 @@ import {
 } from './db/bookings.ts'
 import { claimJobs, finishJob, postponeJob, retryJob, type Job } from './db/jobs.ts'
 import { accessCodeById, contactById, eraseOldContacts, sweep } from './db/people.ts'
-import { projectById, projectOrigin } from './db/projects.ts'
+import { projectById, projectIds, projectOrigin } from './db/projects.ts'
 import { ApiError, logError, ServiceError } from './errors.ts'
 import { eventIdOf } from './google/calendar.ts'
 import { calendarOf } from './google/session.ts'
@@ -52,8 +52,7 @@ export async function runJobs(s: Services, requestOrigin?: string, limit = 10): 
 /** The hourly cleaning: old contacts, spent codes and slots that were only held. */
 export async function clean(s: Services): Promise<void> {
   await sweep(s.db, s.now)
-  const { results } = await s.db.prepare('SELECT id FROM projects').all<{ id: string }>()
-  for (const { id } of results) {
+  for (const id of await projectIds(s.db)) {
     const project = await projectById(s.db, id)
     if (!project) continue
     const { retentionMonths } = project.settings.privacy
