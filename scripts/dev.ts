@@ -1,10 +1,10 @@
 /**
- * Alendly whole on this computer, without an account anywhere: the page and the panel on 8787, and
- * a fake Google and mailbox on 8788. `--fresh` starts from an empty database.
+ * Alendly whole on this computer, without an account anywhere: the page and the panel on 8787, a fake
+ * Google and mailbox on 8788, and a Postgres of its own. `--fresh` starts from an empty database.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { rmSync } from 'node:fs'
 import { loadConfig } from '../src/config/load.ts'
+import { prepareDatabase, startPostgres } from '../src/dev/postgres.ts'
 import { serveFakeServices } from '../src/dev/server.ts'
 
 const PORT = 8787
@@ -12,21 +12,23 @@ const FAKE_PORT = 8788
 const config =
   process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? 'config/ejemplo/alendly.json'
 const fresh = process.argv.includes('--fresh')
-const state = fresh ? '.wrangler/fresh' : '.wrangler/state'
 
 process.env.WRANGLER_HIDE_BANNER = 'true'
 process.env.WRANGLER_SEND_METRICS = 'false'
 
 // Without npx in between, stopping this script stops them too.
 const bin = (name: string) => `node_modules/.bin/${name}`
-const run = (command: string, args: string[]) => {
-  const { status } = spawnSync(command, args, { stdio: ['ignore', 'ignore', 'inherit'] })
-  if (status !== 0) process.exit(status ?? 1)
-}
-if (fresh) rmSync(state, { recursive: true, force: true })
-run(bin('vite'), ['build', '--logLevel', 'warn'])
-run(bin('wrangler'), ['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', state])
-run(process.execPath, ['scripts/apply-config.ts', config, '--local', '--persist-to', state])
+const built = spawnSync(bin('vite'), ['build', '--logLevel', 'warn'], { stdio: 'inherit' })
+if (built.status !== 0) process.exit(1)
+
+const postgres = await startPostgres(fresh ? '.dev/fresh' : '.dev/postgres', !fresh)
+// Where `wrangler dev` finds the database behind the HYPERDRIVE binding.
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = await prepareDatabase(
+  postgres,
+  'alendly',
+  config,
+  Date.now(),
+)
 
 const { server } = serveFakeServices(FAKE_PORT)
 const vars = {
@@ -46,7 +48,7 @@ const children: ChildProcess[] = [
     bin('wrangler'),
     [
       'dev',
-      ...['--port', String(PORT), '--persist-to', state, '--log-level', 'warn'],
+      ...['--port', String(PORT), '--log-level', 'warn'],
       '--show-interactive-dev-session=false',
       ...Object.entries(vars).flatMap(([name, value]) => ['--var', `${name}:${value}`]),
     ],
@@ -66,12 +68,20 @@ Correos de prueba   http://localhost:${FAKE_PORT}
 `)
 
 let stopping = false
-const stop = () => {
+const stop = async () => {
   if (stopping) return
   stopping = true
   clearInterval(cron)
   server.close()
-  for (const child of children) child.kill('SIGTERM')
+  // A database that already fell on its own never says that it stopped.
+  setTimeout(() => process.exit(1), 5_000).unref()
+  await Promise.all(
+    children.map((child) => {
+      const gone = new Promise((done) => child.once('exit', done))
+      return child.exitCode === null && child.kill('SIGTERM') ? gone : undefined
+    }),
+  )
+  await postgres.stop()
 }
 process.on('SIGINT', stop)
 process.on('SIGTERM', stop)

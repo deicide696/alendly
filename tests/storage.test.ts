@@ -46,6 +46,7 @@ test('nobody else reads anything, even if the schema is published by mistake', a
   // What Supabase asks to run to publish a schema, for the role of its public API.
   const role = `anon_${crypto.randomUUID().replaceAll('-', '')}`
   await owner`CREATE ROLE ${owner(role)}`
+  await owner`GRANT ${owner(role)} TO CURRENT_USER`
   try {
     const read = () =>
       owner.begin(async (tx) => {

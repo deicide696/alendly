@@ -5,7 +5,7 @@ Un archivo `alendly.json` convierte esta agenda genérica en la de alguien. El e
 ```sh
 pnpm config:check mi-consultorio/alendly.json      # solo revisa el archivo
 pnpm dev mi-consultorio/alendly.json               # lo prueba en tu computador
-pnpm config:apply mi-consultorio/alendly.json --remote -c wrangler.local.jsonc
+pnpm config:apply mi-consultorio/alendly.json      # lo carga en la base de DATABASE_URL
 ```
 
 Aplicarlo otra vez no duplica nada:
