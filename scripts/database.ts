@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs'
 import { connect, type Database } from '../src/worker/db/client.ts'
 
 /**
- * Works on the database of DATABASE_URL as its owner. Outside this computer everything travels
- * encrypted.
+ * Works on the database of DATABASE_URL: as its owner, or as `alendly_backup` to take a copy. Outside
+ * this computer everything travels encrypted.
  */
 export async function withDatabase(work: (db: Database) => Promise<void>): Promise<void> {
   if (existsSync('.env')) process.loadEnvFile('.env')
@@ -36,6 +36,9 @@ function explain(error: unknown): string {
   }
   if (code === '3F000' || code === '42P01') {
     return 'La base todavía no tiene las tablas de Alendly: corre primero pnpm db:migrate.'
+  }
+  if (code === '42501') {
+    return `El usuario de DATABASE_URL no puede hacer esto: alendly_backup solo sirve para db:backup, y lo demás va con el dueño de la base. (${message})`
   }
   if (code === '28P01') return 'La base no aceptó el usuario o la clave de DATABASE_URL.'
   return `No se pudo: ${message || code || String(error)}`

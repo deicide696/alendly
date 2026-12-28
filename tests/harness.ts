@@ -11,6 +11,8 @@ export const ORIGIN = 'https://agenda.example.com'
 export interface World {
   /** The database as its owner, to look at it and change it by hand. */
   db: Database
+  /** The same database, as the role that takes the copies. */
+  backupUrl: string
   env: Env
   fake: FakeServices
   runtime: Runtime
@@ -37,7 +39,7 @@ export interface Answer {
 
 /** A whole Alendly over a real Postgres, with the example professional and a clock of its own. */
 export async function createWorld(options: { connected?: boolean } = {}): Promise<World> {
-  const { db, workerUrl } = await openDatabase()
+  const { db, workerUrl, backupUrl } = await openDatabase()
 
   const fake = new FakeServices()
   const clock = { now: START }
@@ -87,6 +89,7 @@ export async function createWorld(options: { connected?: boolean } = {}): Promis
 
   const world: World = {
     db,
+    backupUrl,
     env,
     fake,
     runtime,

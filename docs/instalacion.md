@@ -158,9 +158,23 @@ Para volver a una copia, crea otro proyecto de Supabase, corre `pnpm db:migrate`
 pnpm db:restore copia.json.gz
 ```
 
-Después dale la clave al rol, crea otro Hyperdrive y publica con él. Una copia solo entra en una base vacía, para que no pueda borrar nada. Lo que se borró después de hacer la copia vuelve con ella: la limpieza de cada hora lo borra otra vez si ya cumplió su plazo, y lo que alguien pidió borrar antes hay que borrarlo de nuevo en el panel.
+Después dales sus claves a los roles, crea otro Hyperdrive y publica con él. Una copia solo entra en una base vacía, para que no pueda borrar nada. Lo que se borró después de hacer la copia vuelve con ella: la limpieza de cada hora lo borra otra vez si ya cumplió su plazo, y lo que alguien pidió borrar antes hay que borrarlo de nuevo en el panel.
 
-En el plan gratuito, haz que la copia sea diaria. Con tu configuración en un repositorio privado de GitHub, guarda `DATABASE_URL` como secreto y agrega `.github/workflows/copia.yml`, que conserva cada copia 30 días:
+### Una copia diaria
+
+En el plan gratuito, haz que la copia sea diaria. No le des la clave del dueño de la base, que puede borrarla entera, sino un rol que solo lee. En **SQL Editor**, ponle una clave larga, de letras y números:
+
+```sql
+ALTER ROLE alendly_backup LOGIN PASSWORD 'UNA-TERCERA-CLAVE';
+```
+
+Con tu configuración en un repositorio privado de GitHub, guarda como secreto `DATABASE_URL` la cadena **Session pooler** con ese rol:
+
+```sh
+postgresql://alendly_backup.REFERENCIA:UNA-TERCERA-CLAVE@SERVIDOR.pooler.supabase.com:5432/postgres
+```
+
+Y agrega `.github/workflows/copia.yml`, que conserva cada copia 30 días:
 
 ```yaml
 name: Copia diaria
@@ -187,7 +201,9 @@ jobs:
         with: { name: copia, path: copia.json.gz, retention-days: 30, if-no-files-found: error }
 ```
 
-GitHub escribe al dueño si un día falla. Restaura una copia de prueba antes de abrir la agenda: hasta entonces no sabes si sirve.
+El archivo tiene que estar en la rama principal del repositorio, la que GitHub llama _default branch_: en cualquier otra, [GitHub no corre el horario](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) y tampoco avisa. Corre la primera copia a mano desde la pestaña **Actions**, y mira al día siguiente que haya salido otra sola. Si después falla, GitHub le escribe a quien cambió por última vez el horario.
+
+Restaura una copia de prueba antes de abrir la agenda: hasta entonces no sabes si sirve.
 
 ## Límites del plan gratuito
 

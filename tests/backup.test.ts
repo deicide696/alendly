@@ -1,12 +1,17 @@
 import { expect, test } from 'vitest'
 import { restoreBackup, takeBackup, type Backup } from '../src/config/backup.ts'
+import { connect } from '../src/worker/db/client.ts'
 import { bookAsNew, bookingBody, createWorld, manageToken } from './harness.ts'
 
 test('a copy brings back the whole agenda in an empty database', async () => {
   const before = await createWorld()
   await bookAsNew(before)
-  // As it travels: written to a file and read again.
-  const copy = JSON.parse(JSON.stringify(await takeBackup(before.db))) as Backup
+  // As it travels: taken by the role that only reads, written to a file and read again.
+  const copier = connect(before.backupUrl)
+  const taken = await takeBackup(copier)
+  await copier.end()
+  expect(taken).toMatchObject({ tables: (await takeBackup(before.db)).tables })
+  const copy = JSON.parse(JSON.stringify(taken)) as Backup
   // Names and e-mails leave encrypted.
   expect(JSON.stringify(copy)).not.toMatch(/Marta|marta@example\.com/)
 
