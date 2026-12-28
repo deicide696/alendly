@@ -14,12 +14,14 @@ import { openDatabase, START } from './database.ts'
 
 let owner: Database
 let db: Database
+let backupUrl: string
 let host: { id: string; project_id: string }
 
 beforeEach(async () => {
-  const { db: opened, workerUrl } = await openDatabase()
-  owner = opened
-  db = connect(workerUrl, { max: 20 })
+  const opened = await openDatabase()
+  owner = opened.db
+  backupUrl = opened.backupUrl
+  db = connect(opened.workerUrl, { max: 20 })
   const hosts = await owner<(typeof host)[]>`SELECT id, project_id FROM alendly.hosts`
   host = hosts[0]!
 })
@@ -40,6 +42,32 @@ test('the Worker writes rows but cannot touch the tables', async () => {
   for (const result of await Promise.allSettled(refused)) {
     expect(result).toMatchObject({ status: 'rejected', reason: { code: '42501' } })
   }
+})
+
+test('the role of the copies reads every table and writes in none', async () => {
+  const copier = connect(backupUrl)
+  const refused = [
+    copier`UPDATE alendly.hosts SET active = false`,
+    copier`DELETE FROM alendly.projects`,
+    copier`TRUNCATE alendly.bookings`,
+    copier`DROP TABLE alendly.bookings`,
+    copier`INSERT INTO alendly.rate_limits VALUES ('key', 1, 1)`,
+  ]
+  for (const result of await Promise.allSettled(refused)) {
+    expect(result).toMatchObject({ status: 'rejected', reason: { code: '42501' } })
+  }
+
+  // Without its policy a table would look empty to the copy, and nobody would notice.
+  const unseen = await owner`
+    SELECT relname FROM pg_class AS t
+     WHERE relnamespace = 'alendly'::regnamespace AND relkind = 'r'
+       AND (NOT has_table_privilege('alendly_backup', t.oid, 'SELECT')
+         OR relrowsecurity AND NOT EXISTS (
+              SELECT 1 FROM pg_policy
+               WHERE polrelid = t.oid AND 'alendly_backup'::regrole = ANY (polroles)
+                 AND pg_get_expr(polqual, polrelid) = 'true'))`
+  expect(unseen).toHaveLength(0)
+  await copier.end()
 })
 
 test('nobody else reads anything, even if the schema is published by mistake', async () => {

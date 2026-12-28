@@ -227,23 +227,29 @@ CREATE TABLE rate_limits (
   resets_at BIGINT NOT NULL
 );
 
--- The Worker connects as this role and not as the owner: it reads and writes rows, and can neither
--- change nor drop a table. It has no password, so it cannot sign in until whoever installs Alendly
--- gives it one: see docs/instalacion.md.
+-- Nobody works as the owner of the database. The Worker reads and writes rows, the daily copy only
+-- reads them, and neither can change or drop a table. Both roles come without a password, so they
+-- cannot sign in until whoever installs Alendly gives them one: see docs/instalacion.md.
 DO $$
 DECLARE
+  role TEXT;
   name TEXT;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'alendly_worker') THEN
-    CREATE ROLE alendly_worker NOLOGIN;
-  END IF;
-  GRANT USAGE ON SCHEMA alendly TO alendly_worker;
-  -- With row security on and a policy for one role, the tables stay shut to every other one even if
+  FOREACH role IN ARRAY ARRAY['alendly_worker', 'alendly_backup'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role) THEN
+      EXECUTE format('CREATE ROLE %I NOLOGIN', role);
+    END IF;
+    EXECUTE format('GRANT USAGE ON SCHEMA alendly TO %I', role);
+  END LOOP;
+  GRANT SELECT ON migrations TO alendly_backup;
+  -- With row security on and policies for these two, the tables stay shut to every other role even if
   -- somebody publishes the schema by mistake.
   FOR name IN SELECT tablename FROM pg_tables WHERE schemaname = 'alendly' AND tablename <> 'migrations'
   LOOP
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO alendly_worker', name);
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', name);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO alendly_worker', name);
     EXECUTE format('CREATE POLICY worker ON %I TO alendly_worker USING (true) WITH CHECK (true)', name);
+    EXECUTE format('GRANT SELECT ON %I TO alendly_backup', name);
+    EXECUTE format('CREATE POLICY backup ON %I FOR SELECT TO alendly_backup USING (true)', name);
   END LOOP;
 END $$;

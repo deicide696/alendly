@@ -8,6 +8,8 @@ export interface TestDatabase {
   db: Database
   /** What the Worker gets: the same database, as the role it signs in with. */
   workerUrl: string
+  /** The same, as the role that takes the copies. */
+  backupUrl: string
 }
 
 let cleanings: (() => Promise<unknown>)[] = []
@@ -20,13 +22,17 @@ export async function openDatabase(): Promise<TestDatabase> {
   await server`CREATE DATABASE ${server(name)} TEMPLATE example`
   url.pathname = `/${name}`
   const db = connect(url.href, { max: 4 })
-  url.username = 'alendly_worker'
   cleanings.push(async () => {
     await db.end()
     await server`DROP DATABASE ${server(name)} WITH (FORCE)`
     await server.end()
   })
-  return { db, workerUrl: url.href }
+  const as = (role: string) => {
+    const signedIn = new URL(url)
+    signedIn.username = role
+    return signedIn.href
+  }
+  return { db, workerUrl: as('alendly_worker'), backupUrl: as('alendly_backup') }
 }
 
 afterEach(async () => {
