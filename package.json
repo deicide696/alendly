@@ -2,7 +2,7 @@
   "name": "alendly",
   "version": "0.1.0",
   "private": true,
-  "description": "Plataforma de agendamiento genérica: motor de cupos, página de reserva y panel del profesional sobre Cloudflare Workers y D1.",
+  "description": "Plataforma de agendamiento genérica: motor de cupos, página de reserva y panel del profesional sobre Cloudflare Workers y Supabase.",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -22,6 +22,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "secrets": "node scripts/new-secrets.ts",
+    "db:migrate": "node scripts/migrate.ts",
+    "db:backup": "node scripts/backup.ts save",
+    "db:restore": "node scripts/backup.ts restore",
     "config:check": "node scripts/apply-config.ts --check",
     "config:apply": "node scripts/apply-config.ts",
     "deploy": "vite build && wrangler deploy"
@@ -29,6 +32,7 @@
   "dependencies": {
     "hono": "^5.0.6",
     "luxon": "^3.7.2",
+    "postgres": "^4.4.0",
     "preact": "^11.3.0",
     "zod": "^4.6.7"
   },
@@ -38,6 +42,7 @@
     "@preact/preset-vite": "^2.10.6",
     "@types/luxon": "^3.7.6",
     "@types/node": "^26.6.12",
+    "embedded-postgres": "17.12.0-beta.19",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

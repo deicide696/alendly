@@ -153,12 +153,12 @@ describe('connecting', () => {
 
   test('writes the appointments that were waiting for a calendar', async () => {
     const headers = await signInHost(w)
-    await w.db.prepare("UPDATE hosts SET calendar = 'none'").run()
-    await w.db.prepare('DELETE FROM google_connections').run()
+    await w.db`UPDATE alendly.hosts SET calendar = 'none'`
+    await w.db`DELETE FROM alendly.google_connections`
     await w.api('/api/bookings', bookingBody())
     expect(w.fake.events.size).toBe(0)
     expect(subjects('marta@example.com')).toHaveLength(1)
-    await w.db.prepare("UPDATE hosts SET calendar = 'google'").run()
+    await w.db`UPDATE alendly.hosts SET calendar = 'google'`
     await connectGoogle(w)
     expect(w.fake.events.size).toBe(1)
     await w.api('/api/panel/google/disconnect', {}, { headers })

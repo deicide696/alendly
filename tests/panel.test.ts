@@ -147,7 +147,7 @@ test('erases a person on request, once they have no appointment ahead', async ()
   await send(`/appointments/${id}/cancel`)
   expect((await send(`/contacts/${contactId}/erase`)).status).toBe(200)
   expect((await appointments())[0]).toMatchObject({ id, contactId: null, person: null })
-  expect(await w.db.prepare('SELECT count(*) AS n FROM contacts').first('n')).toBe(0)
+  expect(await w.db`SELECT id FROM alendly.contacts`).toHaveLength(0)
 })
 
 describe('another project', () => {
@@ -155,19 +155,12 @@ describe('another project', () => {
     const token = await bookAsNew(w)
     const [{ id }] = await appointments()
     // The same database, now with a second agenda at another address.
-    const settings = await w.db.prepare('SELECT settings FROM projects').first<string>('settings')
-    await w.db
-      .prepare(
-        'INSERT INTO projects (id, slug, hostname, settings, created_at) VALUES (?, ?, ?, ?, ?)',
-      )
-      .bind('otro', 'otro', 'otra.example.com', settings, START)
-      .run()
-    await w.db
-      .prepare(
-        `INSERT INTO hosts (id, project_id, slug, name, email, time_zone, calendar)
-         VALUES ('h2', 'otro', 'h2', 'Otro', 'otro@example.com', 'America/Bogota', 'none')`,
-      )
-      .run()
+    await w.db`
+      INSERT INTO alendly.projects (id, slug, hostname, settings, created_at)
+      SELECT 'otro', 'otro', 'otra.example.com', settings, ${START}::bigint FROM alendly.projects`
+    await w.db`
+      INSERT INTO alendly.hosts (id, project_id, slug, name, email, time_zone, calendar)
+      VALUES ('h2', 'otro', 'h2', 'Otro', 'otro@example.com', 'America/Bogota', 'none')`
     w.env.DEFAULT_PROJECT = 'otro'
     expect((await w.api('/api/manage', { token })).status).toBe(404)
     expect((await w.api('/api/panel/state', undefined, { headers })).status).toBe(401)

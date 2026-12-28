@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { ApiError, CalendarUnavailable, logError } from './errors.ts'
 import { sameOrigin, withProject, type App } from './http.ts'
-import { serveBrandFile, servePage } from './page.ts'
+import { serveBrandFile, serveOutage, servePage } from './page.ts'
 import { googleRoutes } from './routes/google.ts'
 import { panelRoutes } from './routes/panel.ts'
 import { publicRoutes } from './routes/public.ts'
@@ -38,7 +38,7 @@ export function createApp(runtime: Runtime): Hono<App> {
     if (error instanceof CalendarUnavailable) {
       return c.json({ error: 'calendar_unavailable' }, 503)
     }
-    return c.json({ error: 'unexpected' }, 500)
+    return c.req.path.startsWith('/api/') ? c.json({ error: 'unexpected' }, 500) : serveOutage()
   })
   return app
 }

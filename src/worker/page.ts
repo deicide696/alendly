@@ -48,6 +48,20 @@ export async function servePage(c: Ctx): Promise<Response> {
   })
 }
 
+/** What a visitor sees when not even the project can be read, as when the database does not answer. */
+export function serveOutage(): Response {
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Agenda</title><style>body{font:18px/1.5 system-ui;max-width:30rem;margin:20vh auto;padding:0 1.5rem}</style></head><body><h1>La agenda no está disponible en este momento</h1><p>Vuelve a intentarlo en unos minutos. Las citas que ya están agendadas siguen en pie.</p></body></html>`
+  return new Response(html, {
+    status: 503,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'retry-after': '300',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
+    },
+  })
+}
+
 export async function serveBrandFile(c: Ctx): Promise<Response> {
   const file = await projectFile(c.get('s').db, c.get('project').id, c.req.param('name') ?? '')
   if (!file) return c.notFound()

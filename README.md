@@ -2,7 +2,7 @@
 
 Agenda de citas de código abierto para profesionales que atienden por videollamada. Una persona elige hora y deja sus datos sin crear una cuenta; el profesional recibe la cita en su Google Calendar, con enlace de Meet.
 
-Corre entera en Cloudflare: un Worker y una base de datos D1. Para un consultorio cabe en el plan gratuito.
+Corre en un Worker de Cloudflare con una base de datos de Supabase. Para un consultorio alcanza el plan gratuito de los dos, y pasar al Pro de Supabase no cambia nada del código.
 
 > Está en construcción. Todavía no hay una versión publicada.
 
@@ -27,7 +27,7 @@ Está hecha para consultas donde saber quién va ya es delicado.
 
 ## Probarla en tu computador
 
-Necesitas Node 22.19 o más nuevo y pnpm 10. No hace falta ninguna cuenta: Google y el correo son simulados.
+Necesitas Node 22.19 o más nuevo y pnpm 10. No hace falta ninguna cuenta ni instalar una base de datos: Google y el correo son simulados, y el Postgres local viene con el proyecto.
 
 ```sh
 pnpm install
@@ -43,13 +43,13 @@ pnpm dev
 `pnpm dev --fresh` empieza con la base vacía. `pnpm dev otra/alendly.json` usa otra configuración.
 
 ```sh
-pnpm test        # motor, API y privacidad, contra una D1 local
+pnpm test        # motor, API y privacidad, contra un Postgres local
 pnpm test:e2e    # los recorridos completos en un navegador
 ```
 
 ## Usarla
 
-- [Instalación](docs/instalacion.md): publicarla en tu cuenta de Cloudflare.
+- [Instalación](docs/instalacion.md): publicarla en tus cuentas de Cloudflare y Supabase.
 - [Configuración](docs/configuracion.md): marca, textos, tipos de cita y privacidad.
 - [Arquitectura](docs/arquitectura.md): módulos, tablas, rutas y decisiones.
 

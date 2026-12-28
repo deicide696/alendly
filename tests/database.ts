@@ -1,41 +1,36 @@
-import { readFileSync } from 'node:fs'
-import { afterAll } from 'vitest'
-import { getPlatformProxy, unstable_splitSqlQuery } from 'wrangler'
-import { loadConfig } from '../src/config/load.ts'
-import { configToSql } from '../src/config/to-sql.ts'
-import type { Database } from '../src/worker/env.ts'
+import { afterEach, inject } from 'vitest'
+import { connect, type Database } from '../src/worker/db/client.ts'
 
-/** Monday, 4 January 2027, 7:00 a. m. in Bogotá. */
-export const START = Date.parse('2027-01-04T12:00:00Z')
-export const MIN = 60_000
+export { friday, MIN, START } from './start.ts'
 
-/** 2027-01-08 (Friday) at the given hour of Bogotá. */
-export function friday(hour: string): number {
-  return Date.parse(`2027-01-08T${hour}:00-05:00`)
+export interface TestDatabase {
+  /** As the owner, to look at everything and to change it by hand. */
+  db: Database
+  /** What the Worker gets: the same database, as the role it signs in with. */
+  workerUrl: string
 }
 
-let opened: Promise<Awaited<ReturnType<typeof getPlatformProxy<{ DB: Database }>>>> | undefined
+let cleanings: (() => Promise<unknown>)[] = []
 
-/** A real local D1, one per test file, with nothing but the example professional. */
-export async function openDatabase(): Promise<Database> {
-  opened ??= getPlatformProxy<{ DB: Database }>({ persist: false }).then(async (proxy) => {
-    const { DB } = proxy.env
-    const migration = readFileSync('migrations/0001_initial.sql', 'utf8')
-    await DB.batch(unstable_splitSqlQuery(migration).map((sql) => DB.prepare(sql)))
-    return proxy
+/** A database of its own for each test, with nothing but the example professional. */
+export async function openDatabase(): Promise<TestDatabase> {
+  const url = new URL(inject('server'))
+  const name = `test_${crypto.randomUUID().replaceAll('-', '')}`
+  const server = connect(url.href)
+  await server`CREATE DATABASE ${server(name)} TEMPLATE example`
+  url.pathname = `/${name}`
+  const db = connect(url.href, { max: 4 })
+  url.username = 'alendly_worker'
+  cleanings.push(async () => {
+    await db.end()
+    await server`DROP DATABASE ${server(name)} WITH (FORCE)`
+    await server.end()
   })
-  const db = (await opened).env.DB
-  await db.prepare('DELETE FROM projects').run()
-  await db.prepare('DELETE FROM rate_limits').run()
-  await applyExample(db)
-  return db
+  return { db, workerUrl: url.href }
 }
 
-afterAll(async () => {
-  await (await opened)?.dispose()
+afterEach(async () => {
+  const all = cleanings
+  cleanings = []
+  await Promise.all(all.map((clean) => clean()))
 })
-
-export async function applyExample(db: Database, now = START): Promise<void> {
-  const { config, files } = loadConfig('config/ejemplo/alendly.json')
-  await db.batch(configToSql(config, files, { now }).map((sql) => db.prepare(sql)))
-}

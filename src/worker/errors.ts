@@ -35,11 +35,10 @@ export class ServiceError extends Error {
 /** Logs carry codes and ids only: a message may bring a name, an e-mail or a link. */
 export function logError(place: string, error: unknown, ids: Record<string, string> = {}): void {
   const name = error instanceof Error ? error.name : typeof error
+  // The codes of Postgres and of the network say what failed and never carry data.
   const code =
-    error instanceof ServiceError || error instanceof ApiError
-      ? error.code
-      : error instanceof CalendarUnavailable
-        ? error.message
-        : undefined
+    error instanceof CalendarUnavailable
+      ? error.message
+      : (error as { code?: unknown } | null)?.code
   console.error(JSON.stringify({ place, name, code, ...ids }))
 }

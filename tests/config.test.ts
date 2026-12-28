@@ -3,9 +3,9 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
+import { applyConfig } from '../src/config/apply.ts'
 import { ConfigError, loadConfig } from '../src/config/load.ts'
-import { configToSql } from '../src/config/to-sql.ts'
-import type { Database } from '../src/worker/env.ts'
+import type { Database } from '../src/worker/db/client.ts'
 import { openDatabase, START } from './database.ts'
 
 /** The example, with something changed. */
@@ -21,9 +21,7 @@ function changed(change: (config: any) => void): string {
 
 const apply = async (db: Database, path: string, resetRules = false) => {
   const { config, files } = loadConfig(path)
-  await db.batch(
-    configToSql(config, files, { now: START, resetRules }).map((sql) => db.prepare(sql)),
-  )
+  await applyConfig(db, config, files, { now: START, resetRules })
 }
 
 test('says what to correct and where', () => {
@@ -49,24 +47,25 @@ test('says what to correct and where', () => {
 })
 
 test('applied again, it brings brand and texts up to date and respects the panel', async () => {
-  const db = await openDatabase()
-  await db.prepare("UPDATE event_types SET duration_min = 45 WHERE slug = 'primera-cita'").run()
-  await db.prepare('DELETE FROM schedule_rules WHERE weekday = 5').run()
+  const { db } = await openDatabase()
+  await db`UPDATE alendly.event_types SET duration_min = 45 WHERE slug = 'primera-cita'`
+  await db`DELETE FROM alendly.schedule_rules WHERE weekday = 5`
 
   const path = changed((c) => {
     c.settings.texts.welcome = "Texto nuevo con 'comillas'"
     c.initial.eventTypes[0].name = 'Primera conversación'
     c.initial.eventTypes[0].durationMin = 60
   })
-  const read = () =>
-    db
-      .prepare(
-        `SELECT name, duration_min, (SELECT count(*) FROM schedule_rules WHERE weekday = 5) AS fridays,
-                (SELECT settings ->> '$.texts.welcome' FROM projects) AS welcome,
-                (SELECT count(*) FROM projects) AS projects, (SELECT count(*) FROM hosts) AS hosts
-           FROM event_types WHERE slug = 'primera-cita'`,
-      )
-      .first()
+  const read = async () => {
+    const [row] = await db`
+      SELECT name, duration_min,
+             (SELECT count(*) FROM alendly.schedule_rules WHERE weekday = 5) AS fridays,
+             (SELECT settings #>> '{texts,welcome}' FROM alendly.projects) AS welcome,
+             (SELECT count(*) FROM alendly.projects) AS projects,
+             (SELECT count(*) FROM alendly.hosts) AS hosts
+        FROM alendly.event_types WHERE slug = 'primera-cita'`
+    return row
+  }
   await apply(db, path)
   expect(await read()).toEqual({
     name: 'Primera conversación',
@@ -81,19 +80,17 @@ test('applied again, it brings brand and texts up to date and respects the panel
 })
 
 test('a large logo arrives whole', async () => {
-  const db = await openDatabase()
+  const { db } = await openDatabase()
   const path = changed((c) => (c.settings.brand.logo = 'grande.png'))
   const image = randomBytes(300_000)
   writeFileSync(join(dirname(path), 'grande.png'), image)
   await apply(db, path)
-  const body = await db
-    .prepare('SELECT body_base64 FROM project_files')
-    .first<string>('body_base64')
-  expect(Buffer.from(body!, 'base64').equals(image)).toBe(true)
+  const [file] = await db<{ body_base64: string }[]>`SELECT body_base64 FROM alendly.project_files`
+  expect(Buffer.from(file!.body_base64, 'base64').equals(image)).toBe(true)
 })
 
 test('an authorization text already used needs a new version to change', async () => {
-  const db = await openDatabase()
+  const { db } = await openDatabase()
   const text = 'Otro texto de autorización, con las mismas veinte letras.'
   await expect(
     apply(
@@ -108,5 +105,5 @@ test('an authorization text already used needs a new version to change', async (
       c.settings.privacy.consentVersion = '2027-01'
     }),
   )
-  expect(await db.prepare('SELECT count(*) AS n FROM consent_texts').first('n')).toBe(2)
+  expect(await db`SELECT version FROM alendly.consent_texts`).toHaveLength(2)
 })
