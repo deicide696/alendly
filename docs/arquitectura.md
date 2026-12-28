@@ -1,6 +1,6 @@
 # Arquitectura de Alendly
 
-Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesional y la API. Los datos viven en D1, la base de datos de Cloudflare.
+Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesional y la API. Los datos viven en Postgres, en un proyecto de Supabase. El mismo código sirve para el plan gratuito y para el Pro.
 
 ## Módulos
 
@@ -8,17 +8,17 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/shared`           | Lo que usan el navegador y el Worker: el formato de la configuración (`config.ts`), el cálculo de cupos (`slots.ts`) y los tipos de la API (`api.ts`) |
 | `src/worker/routes`    | Rutas públicas, de mis citas, del panel y de la conexión con Google                                                                                   |
-| `src/worker/db`        | Todas las consultas a D1. Reservar, mover y cancelar son una sola transacción cada una                                                                |
+| `src/worker/db`        | Todas las consultas a la base. Reservar, mover y cancelar son una sola transacción cada una                                                           |
 | `src/worker/google`    | Conexión OAuth, horas ocupadas y eventos con Meet, sin librerías de Google                                                                            |
 | `src/worker/mail`      | Textos de los correos y envío por Resend                                                                                                              |
 | `src/worker/jobs.ts`   | La cola: lo que falta por hacer en Google y en el correo, con reintentos                                                                              |
 | `src/worker/crypto.ts` | Cifrado, huellas de correo, códigos y enlaces firmados                                                                                                |
 | `src/web`              | Página de reserva, mis citas y panel, en Preact                                                                                                       |
-| `src/dev`              | Google y Resend simulados, para trabajar y probar sin cuentas                                                                                         |
-| `scripts`              | `dev.ts`, `apply-config.ts` y `new-secrets.ts`                                                                                                        |
-| `tests`, `e2e`         | Pruebas contra una D1 local, y recorridos en un navegador                                                                                             |
+| `src/dev`              | Google y Resend simulados, y un Postgres local, para trabajar y probar sin cuentas                                                                    |
+| `scripts`              | `dev.ts`, `migrate.ts`, `apply-config.ts` y `new-secrets.ts`                                                                                          |
+| `tests`, `e2e`         | Pruebas contra un Postgres de verdad, y recorridos en un navegador                                                                                    |
 | `config/ejemplo`       | Un profesional ficticio                                                                                                                               |
-| `migrations`           | El esquema de D1                                                                                                                                      |
+| `migrations`           | El esquema de la base                                                                                                                                 |
 
 ## Tablas
 
@@ -56,8 +56,8 @@ Páginas: `/` (nuevos), `/privado#…` (quienes ya son clientes), `/citas`, `/ci
 
 ## Decisiones
 
-1. **Sin choques, en la base de datos.** SQLite no tiene la restricción de exclusión de Postgres. Dos disparadores impiden que un profesional tenga dos citas cruzadas, haga lo que haga el código. D1 escribe una cosa a la vez, así que nada se cuela entre la comprobación y la escritura.
-2. **Reservar es una sola instrucción.** El `INSERT … SELECT` escoge a la persona en turno, comprueba el cupo y respeta el límite de citas. La autorización y las tareas pendientes entran en la misma transacción.
+1. **Sin choques, en la base de datos.** Una restricción de exclusión de Postgres impide que un profesional tenga dos citas cruzadas, haga lo que haga el código. No depende de lo que se haya leído antes: si dos reservas llegan en el mismo instante, la segunda no entra.
+2. **Reservar es una sola transacción.** Las reservas de un proyecto se escriben una por una, con un candado que dura lo que dura la transacción. Un `INSERT … SELECT` escoge a la persona en turno, comprueba el cupo y respeta el límite de citas. La autorización y las tareas pendientes entran con ella.
 3. **La misma respuesta para todos.** Quien reserva desde la entrada pública lee siempre «Revisa tu correo». Si ese correo ya llegó a su límite de citas, no se crea otra: el cupo queda apartado dos horas, para que la página se comporte igual, y al buzón llega un aviso con la cita que ya tiene.
 4. **Los datos escritos sin comprobar no cambian un contacto.** Quedan solo en esa cita. Un contacto se actualiza únicamente después de confirmar el correo con un código.
 5. **Un solo secreto.** `ALENDLY_SECRET` da una llave distinta para cada uso (HKDF). Cada texto cifrado queda atado a su fila.
@@ -68,3 +68,4 @@ Páginas: `/` (nuevos), `/privado#…` (quienes ya son clientes), `/citas`, `/ci
 10. **Los robots pagan antes de entrar.** Reservar y pedir un código pasan por Turnstile y por límites de intentos. El límite de códigos es por conexión y correo, para que nadie pueda dejar sin entrar al dueño de un buzón. El código del panel tiene 8 números y el de los clientes, 6: detrás del panel están los datos de todos.
 11. **Borrar es parte del diseño.** Una limpieza cada hora borra los datos de contacto cuando pasan los meses de `retentionMonths` desde la última cita. Quedan la fecha y la autorización, sin persona. El panel lo hace antes si alguien lo pide. Alendly no borra lo que ya salió de ella: los eventos del calendario y los correos enviados los borra el profesional.
 12. **Dentro del plan gratuito.** Cada petición tiene 10 ms de cómputo en Cloudflare. Por eso la configuración ya revisada se recuerda, los cupos se calculan sin preguntar la zona horaria de cada uno y la cola atiende 10 tareas a la vez.
+13. **La base solo atiende al Worker.** Las tablas viven en el esquema `alendly`, que la API pública de Supabase no ve, y además tienen activada la seguridad por filas. El Worker entra por Hyperdrive con el rol `alendly_worker`, que lee y escribe filas pero no puede cambiar ni borrar tablas. Alendly no usa las llaves ni la API de Supabase: habla Postgres, y por eso también corre sobre cualquier otro Postgres. Las pruebas usan el 17, el mismo que da Supabase.

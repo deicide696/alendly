@@ -1,6 +1,6 @@
 # Alendly
 
-Agenda de citas de código abierto para profesionales que atienden por videollamada. Corre entera en Cloudflare: un Worker y una base de datos D1.
+Agenda de citas de código abierto para profesionales que atienden por videollamada. Corre en un Worker de Cloudflare con una base de datos de Supabase, y alcanza con el plan gratuito de los dos.
 
 > Está en construcción. Todavía no hay una versión publicada.
 

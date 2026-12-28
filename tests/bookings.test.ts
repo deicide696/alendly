@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { listEventTypes, type EventType } from '../src/worker/db/agenda.ts'
 import {
   book,
@@ -8,20 +8,27 @@ import {
   move,
   type NewBooking,
 } from '../src/worker/db/bookings.ts'
-import type { Database } from '../src/worker/env.ts'
+import { connect, type Database } from '../src/worker/db/client.ts'
 import { friday, MIN, openDatabase, START } from './database.ts'
 
+/** The database as the owner sees it. */
+let owner: Database
+/** As the Worker does, with enough connections for many people to come at once. */
 let db: Database
 let project: string
 let types: EventType[]
 let host: string
 
 beforeEach(async () => {
-  db = await openDatabase()
-  project = (await db.prepare('SELECT id FROM projects').first<string>('id'))!
-  host = (await db.prepare('SELECT id FROM hosts').first<string>('id'))!
+  const { db: opened, workerUrl } = await openDatabase()
+  owner = opened
+  db = connect(workerUrl, { max: 60 })
+  project = (await owner<{ id: string }[]>`SELECT id FROM alendly.projects`)[0]!.id
+  host = (await owner<{ id: string }[]>`SELECT id FROM alendly.hosts`)[0]!.id
   types = await listEventTypes(db, project)
 })
+
+afterEach(() => db.end())
 
 function input(overrides: Partial<NewBooking> = {}): NewBooking {
   const person = crypto.randomUUID()
@@ -44,8 +51,13 @@ function input(overrides: Partial<NewBooking> = {}): NewBooking {
   }
 }
 
-const count = async (sql: string) => (await db.prepare(sql).first<number>('n'))!
-const confirmed = () => count("SELECT count(*) AS n FROM bookings WHERE status = 'confirmed'")
+const rows = (table: string, where: Record<string, string> = {}) => {
+  const [column, value] = Object.entries(where)[0] ?? []
+  return owner`
+    SELECT * FROM ${owner(`alendly.${table}`)}
+    ${column ? owner`WHERE ${owner(column)} = ${value!}` : owner``}`.then((found) => found.length)
+}
+const confirmed = () => rows('bookings', { status: 'confirmed' })
 const settled = async (all: Promise<unknown>[]) => {
   const results = await Promise.allSettled(all)
   return {
@@ -56,17 +68,12 @@ const settled = async (all: Promise<unknown>[]) => {
 
 async function addHost(slug: string, priority = 2): Promise<string> {
   const id = crypto.randomUUID()
-  await db.batch([
-    db
-      .prepare(
-        `INSERT INTO hosts (id, project_id, slug, name, email, time_zone, calendar)
-         VALUES (?1, ?2, ?3, ?3, ?3 || '@example.com', 'America/Bogota', 'none')`,
-      )
-      .bind(id, project, slug),
-    db
-      .prepare('INSERT INTO event_type_hosts (event_type_id, host_id, priority) VALUES (?, ?, ?)')
-      .bind(types[0]!.id, id, priority),
-  ])
+  await owner`
+    INSERT INTO alendly.hosts (id, project_id, slug, name, email, time_zone, calendar)
+    VALUES (${id}, ${project}, ${slug}, ${slug}, ${`${slug}@example.com`}, 'America/Bogota', 'none')`
+  await owner`
+    INSERT INTO alendly.event_type_hosts (event_type_id, host_id, priority)
+    VALUES (${types[0]!.id}, ${id}, ${priority})`
   return id
 }
 
@@ -77,9 +84,9 @@ describe('at the same time', () => {
     expect(new Set(errors)).toEqual(new Set(['slot_taken']))
     expect(await confirmed()).toBe(1)
     // The 59 who lost leave no contact, authorization or e-mail behind.
-    expect(await count('SELECT count(*) AS n FROM contacts')).toBe(1)
-    expect(await count('SELECT count(*) AS n FROM consents')).toBe(1)
-    expect(await count("SELECT count(*) AS n FROM jobs WHERE kind = 'mail_booked'")).toBe(1)
+    expect(await rows('contacts')).toBe(1)
+    expect(await rows('consents')).toBe(1)
+    expect(await rows('jobs', { kind: 'mail_booked' })).toBe(1)
   })
 
   test('with two hosts, two get it', async () => {
@@ -104,12 +111,11 @@ describe('at the same time', () => {
       ),
     )
     expect(ok).toBeGreaterThan(0)
-    const overlaps = await count(
-      `SELECT count(*) AS n FROM bookings a JOIN bookings b
-         ON a.id < b.id AND a.host_id = b.host_id
-        AND a.blocked_from < b.blocked_to AND a.blocked_to > b.blocked_from`,
-    )
-    expect(overlaps).toBe(0)
+    const overlaps = await owner`
+      SELECT a.id FROM alendly.bookings a JOIN alendly.bookings b
+          ON a.id < b.id AND a.host_id = b.host_id
+         AND a.blocked_from < b.blocked_to AND a.blocked_to > b.blocked_from`
+    expect(overlaps).toHaveLength(0)
   })
 
   test('the same request sent 30 times is one booking', async () => {
@@ -158,47 +164,41 @@ describe('at the same time', () => {
 })
 
 describe('the database has the last word', () => {
-  const raw = (id: string, from: number, to: number, status = 'confirmed') =>
-    db
-      .prepare(
-        `INSERT INTO bookings (id, project_id, event_type_id, host_id, starts_at, ends_at,
-           blocked_from, blocked_to, status, held_until, client_time_zone, idempotency_key,
-           change_id, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5, ?6, ?7, ?8, 'UTC', ?1, ?1, ?9, ?9)`,
-      )
-      .bind(
-        id,
-        project,
-        types[0]!.id,
-        host,
-        from,
-        to,
-        status,
-        status === 'held' ? START + 100 : null,
-        START,
-      )
-      .run()
+  const raw = (id: string, from: number, to: number) => db`
+    INSERT INTO alendly.bookings (id, project_id, event_type_id, host_id, starts_at, ends_at,
+      blocked_from, blocked_to, status, client_time_zone, idempotency_key, change_id, created_at,
+      updated_at)
+    VALUES (${id}, ${project}, ${types[0]!.id}, ${host}, ${from}, ${to}, ${from}, ${to},
+      'confirmed', 'UTC', ${id}, ${id}, ${START}, ${START})`
 
-  test('a trigger refuses an overlap written by hand', async () => {
+  test('a constraint refuses an overlap written by hand', async () => {
     await raw('a', 1000, 2000)
-    await expect(raw('b', 1999, 3000)).rejects.toThrow('slot_taken')
+    await expect(raw('b', 1999, 3000)).rejects.toThrow('bookings_no_overlap')
     await raw('c', 2000, 3000)
     await expect(
-      db.prepare("UPDATE bookings SET blocked_from = 1500 WHERE id = 'c'").run(),
-    ).rejects.toThrow('slot_taken')
+      db`UPDATE alendly.bookings SET blocked_from = 1500 WHERE id = 'c'`,
+    ).rejects.toThrow('bookings_no_overlap')
+  })
+
+  test('60 overlaps written by hand at the same time leave one', async () => {
+    const { ok } = await settled(
+      Array.from({ length: 60 }, (_, i) => raw(`r${i}`, 1000 + i, 2000 + i)),
+    )
+    expect(ok).toBe(1)
+    expect(await confirmed()).toBe(1)
   })
 
   test('a canceled booking frees its time, and cannot come back over another', async () => {
     await raw('a', 1000, 2000)
-    await db.prepare("UPDATE bookings SET status = 'canceled' WHERE id = 'a'").run()
+    await db`UPDATE alendly.bookings SET status = 'canceled' WHERE id = 'a'`
     await raw('b', 1000, 2000)
     await expect(
-      db.prepare("UPDATE bookings SET status = 'confirmed' WHERE id = 'a'").run(),
-    ).rejects.toThrow('slot_taken')
+      db`UPDATE alendly.bookings SET status = 'confirmed' WHERE id = 'a'`,
+    ).rejects.toThrow('bookings_no_overlap')
   })
 
   test('the text of an authorization never changes', async () => {
-    await expect(db.prepare("UPDATE consent_texts SET body = 'otro'").run()).rejects.toThrow(
+    await expect(owner`UPDATE alendly.consent_texts SET body = 'otro'`).rejects.toThrow(
       'consent_text_is_final',
     )
   })
@@ -226,26 +226,24 @@ describe('turns', () => {
         }),
       )
     }
-    const { results } = await db
-      .prepare('SELECT count(*) AS n FROM bookings GROUP BY host_id')
-      .all<{ n: number }>()
-    expect(results.map((r) => r.n)).toEqual([5, 5])
+    const turns = await owner`SELECT count(*) AS n FROM alendly.bookings GROUP BY host_id`
+    expect(turns.map((turn) => turn.n)).toEqual([5, 5])
   })
 
   test('priority goes first, and the backup takes what is left', async () => {
     const main = await addHost('titular', 3)
     const both = { freeHosts: [host, main] }
-    await book(db, input(both))
-    await book(db, input(both))
-    const order = await db
-      .prepare('SELECT host_id FROM bookings ORDER BY rowid')
-      .all<{ host_id: string }>()
-    expect(order.results.map((r) => r.host_id)).toEqual([main, host])
+    const first = await book(db, input(both))
+    const second = await book(db, input(both))
+    expect([first, second]).toMatchObject([
+      { booking: { host_id: main } },
+      { booking: { host_id: host } },
+    ])
   })
 
   test('in equal shares, whoever is 3 ahead waits', async () => {
     const other = await addHost('otra')
-    await db.prepare("UPDATE event_types SET assignment = 'equal'").run()
+    await owner`UPDATE alendly.event_types SET assignment = 'equal'`
     for (let i = 0; i < 3; i++) {
       await book(db, input({ startsAt: friday('08:00') + i * 1440 * MIN }))
     }
@@ -266,10 +264,9 @@ describe('changes', () => {
       now: START + 1,
     })
     expect(moved).toMatchObject({ starts_at: friday('08:00'), revision: 2, host_id: host })
-    const { results } = await db
-      .prepare("SELECT revision, run_at FROM jobs WHERE kind = 'reminder' ORDER BY revision")
-      .all()
-    expect(results.at(-1)).toEqual({ revision: 2, run_at: friday('08:00') - 1440 * MIN })
+    const reminders = await owner`
+      SELECT revision, run_at FROM alendly.jobs WHERE kind = 'reminder' ORDER BY revision`
+    expect(reminders.at(-1)).toEqual({ revision: 2, run_at: friday('08:00') - 1440 * MIN })
   })
 
   test('a move over something stale does nothing', async () => {
@@ -280,7 +277,7 @@ describe('changes', () => {
     await expect(move(db, booked.booking, friday('12:00'), options)).rejects.toThrow(
       'booking_changed',
     )
-    expect(await count("SELECT count(*) AS n FROM jobs WHERE kind = 'mail_moved'")).toBe(1)
+    expect(await rows('jobs', { kind: 'mail_moved' })).toBe(1)
   })
 
   test('canceling twice writes to people once and frees the slot', async () => {
@@ -288,7 +285,7 @@ describe('changes', () => {
     if (booked.kind !== 'booked') throw new Error()
     await cancel(db, booked.booking, { by: 'client', now: START })
     await cancel(db, booked.booking, { by: 'client', now: START })
-    expect(await count("SELECT count(*) AS n FROM jobs WHERE kind = 'mail_canceled'")).toBe(1)
+    expect(await rows('jobs', { kind: 'mail_canceled' })).toBe(1)
     expect(await bookingById(db, booked.booking.id)).toMatchObject({ status: 'canceled' })
     await book(db, input())
   })
@@ -305,8 +302,8 @@ describe('somebody unproven who is at their limit', () => {
     })
     expect(await book(db, again)).toEqual({ kind: 'held' })
     expect(await confirmed()).toBe(1)
-    expect(await count("SELECT count(*) AS n FROM jobs WHERE kind = 'mail_limit'")).toBe(1)
-    expect(await count('SELECT count(*) AS n FROM consents')).toBe(1)
+    expect(await rows('jobs', { kind: 'mail_limit' })).toBe(1)
+    expect(await rows('consents')).toBe(1)
 
     const slot = { startsAt: friday('08:00') }
     await expect(book(db, input(slot))).rejects.toThrow('slot_taken')
