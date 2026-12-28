@@ -1,6 +1,6 @@
 import type { EventRules, Hours, Overrides, Weekly } from '../../shared/config.ts'
 import type { HostCalendar } from '../../shared/slots.ts'
-import type { Database } from '../env.ts'
+import { oneAtATime, type Database } from './client.ts'
 
 export interface EventType extends EventRules {
   id: string
@@ -20,10 +20,10 @@ interface EventTypeRow {
   name: string
   description: string
   price_label: string
-  active: number
-  in_public: number
-  in_private: number
-  allow_companion: number
+  active: boolean
+  in_public: boolean
+  in_private: boolean
+  allow_companion: boolean
   duration_min: number
   step_min: number
   buffer_before_min: number
@@ -40,10 +40,10 @@ function toEventType(row: EventTypeRow): EventType {
     name: row.name,
     description: row.description,
     price: row.price_label,
-    active: row.active === 1,
-    inPublic: row.in_public === 1,
-    inPrivate: row.in_private === 1,
-    allowCompanion: row.allow_companion === 1,
+    active: row.active,
+    inPublic: row.in_public,
+    inPrivate: row.in_private,
+    allowCompanion: row.allow_companion,
     durationMin: row.duration_min,
     stepMin: row.step_min,
     bufferBeforeMin: row.buffer_before_min,
@@ -55,16 +55,14 @@ function toEventType(row: EventTypeRow): EventType {
 }
 
 export async function listEventTypes(db: Database, projectId: string): Promise<EventType[]> {
-  const { results } = await db
-    .prepare('SELECT * FROM event_types WHERE project_id = ? ORDER BY position, name')
-    .bind(projectId)
-    .all<EventTypeRow>()
-  return results.map(toEventType)
+  const rows = await db<EventTypeRow[]>`
+    SELECT * FROM alendly.event_types WHERE project_id = ${projectId} ORDER BY position, name`
+  return rows.map(toEventType)
 }
 
 export async function eventTypeById(db: Database, id: string): Promise<EventType> {
-  const row = await db.prepare('SELECT * FROM event_types WHERE id = ?').bind(id).first()
-  return toEventType(row as unknown as EventTypeRow)
+  const [row] = await db<EventTypeRow[]>`SELECT * FROM alendly.event_types WHERE id = ${id}`
+  return toEventType(row!)
 }
 
 export async function saveEventType(
@@ -73,29 +71,15 @@ export async function saveEventType(
   id: string,
   rules: EventRules & { active: boolean; price: string },
 ): Promise<boolean> {
-  const { meta } = await db
-    .prepare(
-      `UPDATE event_types
-          SET duration_min = ?3, step_min = ?4, buffer_before_min = ?5, buffer_after_min = ?6,
-              min_notice_min = ?7, change_notice_min = ?8, max_days_ahead = ?9, active = ?10,
-              price_label = ?11
-        WHERE id = ?1 AND project_id = ?2`,
-    )
-    .bind(
-      id,
-      projectId,
-      rules.durationMin,
-      rules.stepMin,
-      rules.bufferBeforeMin,
-      rules.bufferAfterMin,
-      rules.minNoticeMin,
-      rules.changeNoticeMin,
-      rules.maxDaysAhead,
-      rules.active ? 1 : 0,
-      rules.price,
-    )
-    .run()
-  return meta.changes > 0
+  const { count } = await db`
+    UPDATE alendly.event_types
+       SET duration_min = ${rules.durationMin}, step_min = ${rules.stepMin},
+           buffer_before_min = ${rules.bufferBeforeMin}, buffer_after_min = ${rules.bufferAfterMin},
+           min_notice_min = ${rules.minNoticeMin}, change_notice_min = ${rules.changeNoticeMin},
+           max_days_ahead = ${rules.maxDaysAhead}, active = ${rules.active},
+           price_label = ${rules.price}
+     WHERE id = ${id} AND project_id = ${projectId}`
+  return count > 0
 }
 
 export interface Host {
@@ -131,10 +115,7 @@ function toHost(row: HostRow): Host {
 }
 
 export async function hostById(db: Database, id: string): Promise<Host | null> {
-  const row = await db
-    .prepare('SELECT * FROM hosts WHERE id = ? AND active = 1')
-    .bind(id)
-    .first<HostRow>()
+  const [row] = await db<HostRow[]>`SELECT * FROM alendly.hosts WHERE id = ${id} AND active`
   return row ? toHost(row) : null
 }
 
@@ -143,19 +124,14 @@ export async function hostByEmail(
   projectId: string,
   email: string,
 ): Promise<Host | null> {
-  const row = await db
-    .prepare('SELECT * FROM hosts WHERE project_id = ? AND email = ? AND active = 1')
-    .bind(projectId, email)
-    .first<HostRow>()
+  const [row] = await db<HostRow[]>`
+    SELECT * FROM alendly.hosts WHERE project_id = ${projectId} AND email = ${email} AND active`
   return row ? toHost(row) : null
 }
 
 /** Signs the host out everywhere. */
 export async function endHostSessions(db: Database, hostId: string): Promise<void> {
-  await db
-    .prepare('UPDATE hosts SET session_version = session_version + 1 WHERE id = ?')
-    .bind(hostId)
-    .run()
+  await db`UPDATE alendly.hosts SET session_version = session_version + 1 WHERE id = ${hostId}`
 }
 
 export interface Connection {
@@ -173,7 +149,7 @@ interface ConnectionRow {
   refresh_token_enc: string
   status: 'active' | 'broken'
   calendar_id: string
-  busy_calendar_ids: string
+  busy_calendar_ids: string[]
 }
 
 function toConnection(row: ConnectionRow): Connection {
@@ -183,15 +159,13 @@ function toConnection(row: ConnectionRow): Connection {
     refreshTokenEnc: row.refresh_token_enc,
     status: row.status,
     calendarId: row.calendar_id,
-    busyCalendarIds: JSON.parse(row.busy_calendar_ids) as string[],
+    busyCalendarIds: row.busy_calendar_ids,
   }
 }
 
 export async function connectionOf(db: Database, hostId: string): Promise<Connection | null> {
-  const row = await db
-    .prepare('SELECT * FROM google_connections WHERE host_id = ?')
-    .bind(hostId)
-    .first<ConnectionRow>()
+  const [row] = await db<ConnectionRow[]>`
+    SELECT * FROM alendly.google_connections WHERE host_id = ${hostId}`
   return row ? toConnection(row) : null
 }
 
@@ -199,20 +173,17 @@ export async function saveConnection(
   db: Database,
   connection: { hostId: string; email: string; refreshTokenEnc: string; now: number },
 ): Promise<void> {
-  await db
-    .prepare(
-      `INSERT INTO google_connections (host_id, email, refresh_token_enc, connected_at)
-       VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT (host_id) DO UPDATE SET
-         -- Another account has other calendars, so the choice starts over.
-         calendar_id = CASE WHEN email = excluded.email THEN calendar_id ELSE 'primary' END,
-         busy_calendar_ids =
-           CASE WHEN email = excluded.email THEN busy_calendar_ids ELSE '["primary"]' END,
-         email = excluded.email, refresh_token_enc = excluded.refresh_token_enc,
-         status = 'active', connected_at = excluded.connected_at, broken_at = NULL`,
-    )
-    .bind(connection.hostId, connection.email, connection.refreshTokenEnc, connection.now)
-    .run()
+  await db`
+    INSERT INTO alendly.google_connections AS g (host_id, email, refresh_token_enc, connected_at)
+    VALUES (${connection.hostId}, ${connection.email}, ${connection.refreshTokenEnc},
+            ${connection.now})
+    ON CONFLICT (host_id) DO UPDATE SET
+      -- Another account has other calendars, so the choice starts over.
+      calendar_id = CASE WHEN g.email = excluded.email THEN g.calendar_id ELSE 'primary' END,
+      busy_calendar_ids =
+        CASE WHEN g.email = excluded.email THEN g.busy_calendar_ids ELSE '["primary"]' END,
+      email = excluded.email, refresh_token_enc = excluded.refresh_token_enc,
+      status = 'active', connected_at = excluded.connected_at, broken_at = NULL`
 }
 
 export async function saveBusyCalendars(
@@ -220,14 +191,13 @@ export async function saveBusyCalendars(
   hostId: string,
   calendarIds: string[],
 ): Promise<void> {
-  await db
-    .prepare('UPDATE google_connections SET busy_calendar_ids = ? WHERE host_id = ?')
-    .bind(JSON.stringify(calendarIds), hostId)
-    .run()
+  await db`
+    UPDATE alendly.google_connections SET busy_calendar_ids = ${db.json(calendarIds)}
+     WHERE host_id = ${hostId}`
 }
 
 export async function deleteConnection(db: Database, hostId: string): Promise<void> {
-  await db.prepare('DELETE FROM google_connections WHERE host_id = ?').bind(hostId).run()
+  await db`DELETE FROM alendly.google_connections WHERE host_id = ${hostId}`
 }
 
 /** Marks the connection as cut and queues one e-mail to the host, only the first time. */
@@ -236,23 +206,16 @@ export async function breakConnection(
   connection: Connection,
   now: number,
 ): Promise<void> {
-  await db.batch([
-    db
-      .prepare(
-        `INSERT INTO jobs (id, project_id, kind, host_id, run_at)
-         SELECT ?1, h.project_id, 'host_broken', h.id, ?2
-           FROM hosts h JOIN google_connections g ON g.host_id = h.id
-          WHERE h.id = ?3 AND g.status = 'active' AND g.refresh_token_enc = ?4`,
-      )
-      .bind(crypto.randomUUID(), now, connection.hostId, connection.refreshTokenEnc),
-    // Only the session that failed: the host may have just connected again.
-    db
-      .prepare(
-        `UPDATE google_connections SET status = 'broken', broken_at = ?1
-          WHERE host_id = ?2 AND status = 'active' AND refresh_token_enc = ?3`,
-      )
-      .bind(now, connection.hostId, connection.refreshTokenEnc),
-  ])
+  // Only the session that failed: the host may have just connected again.
+  await db`
+    WITH cut AS (
+      UPDATE alendly.google_connections SET status = 'broken', broken_at = ${now}
+       WHERE host_id = ${connection.hostId} AND status = 'active'
+         AND refresh_token_enc = ${connection.refreshTokenEnc}
+      RETURNING host_id, broken_at)
+    INSERT INTO alendly.jobs (id, project_id, kind, host_id, run_at)
+    SELECT gen_random_uuid(), h.project_id, 'host_broken', h.id, cut.broken_at
+      FROM cut JOIN alendly.hosts h ON h.id = cut.host_id`
 }
 
 export interface BookableHost extends HostCalendar {
@@ -268,36 +231,24 @@ export async function bookableHosts(
   /** A booking looking for another time: only its host counts, and it does not block itself. */
   moving?: { id: string; host_id: string },
 ): Promise<BookableHost[]> {
-  const ofType = `SELECT eh.host_id FROM event_type_hosts eh JOIN hosts h ON h.id = eh.host_id
-                   WHERE eh.event_type_id = ?1 AND h.active = 1 AND (?2 IS NULL OR h.id = ?2)`
   const host = moving?.host_id ?? null
-  const [hosts, rules, overrides, connections, bookings] = await db.batch([
-    db.prepare(`SELECT * FROM hosts WHERE id IN (${ofType})`).bind(eventTypeId, host),
-    db.prepare(`SELECT * FROM schedule_rules WHERE host_id IN (${ofType})`).bind(eventTypeId, host),
-    db.prepare(`SELECT * FROM date_overrides WHERE host_id IN (${ofType})`).bind(eventTypeId, host),
-    db
-      .prepare(`SELECT * FROM google_connections WHERE host_id IN (${ofType})`)
-      .bind(eventTypeId, host),
-    db
-      .prepare(
-        `SELECT host_id, blocked_from, blocked_to FROM bookings
-          WHERE host_id IN (${ofType}) AND status <> 'canceled' AND id <> ?6
-            AND blocked_to > ?3 AND blocked_from < ?4
-            AND (held_until IS NULL OR held_until > ?5)`,
-      )
-      .bind(eventTypeId, host, range.from, range.to, range.now, moving?.id ?? ''),
+  const hosts = db`
+    SELECT h.id FROM alendly.event_type_hosts eh JOIN alendly.hosts h ON h.id = eh.host_id
+     WHERE eh.event_type_id = ${eventTypeId} AND h.active
+       AND (${host}::text IS NULL OR h.id = ${host})`
+  const [hostRows, ruleRows, overrideRows, connectionRows, busyRows] = await Promise.all([
+    db<HostRow[]>`SELECT * FROM alendly.hosts WHERE id IN (${hosts})`,
+    db<RuleRow[]>`SELECT * FROM alendly.schedule_rules WHERE host_id IN (${hosts})`,
+    db<OverrideRow[]>`SELECT * FROM alendly.date_overrides WHERE host_id IN (${hosts})`,
+    db<ConnectionRow[]>`SELECT * FROM alendly.google_connections WHERE host_id IN (${hosts})`,
+    db<{ host_id: string; blocked_from: number; blocked_to: number }[]>`
+      SELECT host_id, blocked_from, blocked_to FROM alendly.bookings
+       WHERE host_id IN (${hosts}) AND status <> 'canceled' AND id <> ${moving?.id ?? ''}
+         AND blocked_to > ${range.from} AND blocked_from < ${range.to}
+         AND (held_until IS NULL OR held_until > ${range.now})`,
   ])
 
-  const connectionRows = connections!.results as unknown as ConnectionRow[]
-  const ruleRows = rules!.results as unknown as RuleRow[]
-  const overrideRows = overrides!.results as unknown as OverrideRow[]
-  const busyRows = bookings!.results as {
-    host_id: string
-    blocked_from: number
-    blocked_to: number
-  }[]
-
-  return (hosts!.results as unknown as HostRow[]).map((row) => {
+  return hostRows.map((row) => {
     const mine = <T extends { host_id: string }>(rows: T[]) =>
       rows.filter((x) => x.host_id === row.id)
     const connection = mine(connectionRows)[0]
@@ -323,7 +274,7 @@ interface RuleRow {
 interface OverrideRow {
   host_id: string
   day: string
-  hours: string
+  hours: Hours[]
 }
 
 function toWeekly(rows: RuleRow[]): Record<number, Hours[]> {
@@ -335,21 +286,19 @@ function toWeekly(rows: RuleRow[]): Record<number, Hours[]> {
 }
 
 function toOverrides(rows: OverrideRow[]): Overrides {
-  return Object.fromEntries(rows.map((row) => [row.day, JSON.parse(row.hours) as Hours[]]))
+  return Object.fromEntries(rows.map((row) => [row.day, row.hours]))
 }
 
 export async function scheduleOf(
   db: Database,
   hostId: string,
 ): Promise<{ weekly: Record<number, Hours[]>; overrides: Overrides }> {
-  const [rules, overrides] = await db.batch([
-    db.prepare('SELECT * FROM schedule_rules WHERE host_id = ?').bind(hostId),
-    db.prepare('SELECT * FROM date_overrides WHERE host_id = ? ORDER BY day').bind(hostId),
+  const [rules, overrides] = await Promise.all([
+    db<RuleRow[]>`SELECT * FROM alendly.schedule_rules WHERE host_id = ${hostId}`,
+    db<OverrideRow[]>`
+      SELECT * FROM alendly.date_overrides WHERE host_id = ${hostId} ORDER BY day`,
   ])
-  return {
-    weekly: toWeekly(rules!.results as unknown as RuleRow[]),
-    overrides: toOverrides(overrides!.results as unknown as OverrideRow[]),
-  }
+  return { weekly: toWeekly(rules), overrides: toOverrides(overrides) }
 }
 
 export async function saveSchedule(
@@ -358,23 +307,23 @@ export async function saveSchedule(
   schedule: { weekly: Weekly; overrides: Overrides },
 ): Promise<void> {
   const rules = Object.entries(schedule.weekly).flatMap(([weekday, hours]) =>
-    (hours ?? []).map((h) =>
-      db
-        .prepare(
-          'INSERT INTO schedule_rules (host_id, weekday, start_time, end_time) VALUES (?, ?, ?, ?)',
-        )
-        .bind(hostId, Number(weekday), h.start, h.end),
-    ),
+    (hours ?? []).map((h) => ({
+      host_id: hostId,
+      weekday: Number(weekday),
+      start_time: h.start,
+      end_time: h.end,
+    })),
   )
-  const overrides = Object.entries(schedule.overrides).map(([day, hours]) =>
-    db
-      .prepare('INSERT INTO date_overrides (host_id, day, hours) VALUES (?, ?, ?)')
-      .bind(hostId, day, JSON.stringify(hours)),
-  )
-  await db.batch([
-    db.prepare('DELETE FROM schedule_rules WHERE host_id = ?').bind(hostId),
-    db.prepare('DELETE FROM date_overrides WHERE host_id = ?').bind(hostId),
-    ...rules,
-    ...overrides,
+  const overrides = Object.entries(schedule.overrides).map(([day, hours]) => ({
+    host_id: hostId,
+    day,
+    hours: db.json(hours),
+  }))
+  await db.begin((tx) => [
+    oneAtATime(tx, hostId),
+    tx`DELETE FROM alendly.schedule_rules WHERE host_id = ${hostId}`,
+    tx`DELETE FROM alendly.date_overrides WHERE host_id = ${hostId}`,
+    ...(rules.length > 0 ? [tx`INSERT INTO alendly.schedule_rules ${tx(rules)}`] : []),
+    ...(overrides.length > 0 ? [tx`INSERT INTO alendly.date_overrides ${tx(overrides)}`] : []),
   ])
 }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { basename, dirname, extname, resolve } from 'node:path'
 import { z } from 'zod'
 import { ConfigSchema, type Config } from '../shared/config.ts'
-import type { BrandFile } from './to-sql.ts'
+import type { BrandFile } from './apply.ts'
 
 const MIMES: Record<string, string> = {
   '.svg': 'image/svg+xml',
@@ -11,7 +11,7 @@ const MIMES: Record<string, string> = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
 }
-/** A row of D1 holds 2 MB at most, and a page should not wait for more than this either. */
+/** The page waits for them, and they travel from the database on every visit without a cache. */
 const MAX_BYTES = 400_000
 
 export class ConfigError extends Error {}

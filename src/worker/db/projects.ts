@@ -1,5 +1,5 @@
 import { ProjectSettingsSchema, type ProjectSettings } from '../../shared/config.ts'
-import type { Database } from '../env.ts'
+import type { Database } from './client.ts'
 
 export interface Project {
   id: string
@@ -43,33 +43,37 @@ function toProject(row: ProjectRow): Project {
   }
 }
 
+const columns = (db: Database) => db`
+  id, slug, settings::text AS settings, max_future_public, max_future_private, private_link_version`
+
 export async function findProject(
   db: Database,
   hostname: string,
   defaultSlug: string | undefined,
 ): Promise<Project | null> {
-  const row = await db
-    .prepare(
-      `SELECT * FROM projects WHERE hostname = ?1 OR slug = ?2
-        ORDER BY hostname = ?1 DESC LIMIT 1`,
-    )
-    .bind(hostname, defaultSlug ?? '')
-    .first<ProjectRow>()
+  const [row] = await db<ProjectRow[]>`
+    SELECT ${columns(db)} FROM alendly.projects
+     WHERE hostname = ${hostname} OR slug = ${defaultSlug ?? ''}
+     ORDER BY hostname = ${hostname} DESC NULLS LAST LIMIT 1`
   return row ? toProject(row) : null
 }
 
 export async function projectById(db: Database, id: string): Promise<Project | null> {
-  const row = await db.prepare('SELECT * FROM projects WHERE id = ?').bind(id).first<ProjectRow>()
+  const [row] = await db<ProjectRow[]>`
+    SELECT ${columns(db)} FROM alendly.projects WHERE id = ${id}`
   return row ? toProject(row) : null
+}
+
+export async function projectIds(db: Database): Promise<string[]> {
+  const rows = await db<{ id: string }[]>`SELECT id FROM alendly.projects`
+  return rows.map((row) => row.id)
 }
 
 /** The address of a project that has a hostname of its own. */
 export async function projectOrigin(db: Database, id: string): Promise<string | null> {
-  const hostname = await db
-    .prepare('SELECT hostname FROM projects WHERE id = ?')
-    .bind(id)
-    .first<string>('hostname')
-  return hostname ? `https://${hostname}` : null
+  const [row] = await db<{ hostname: string | null }[]>`
+    SELECT hostname FROM alendly.projects WHERE id = ${id}`
+  return row?.hostname ? `https://${row.hostname}` : null
 }
 
 export async function projectFile(
@@ -77,21 +81,17 @@ export async function projectFile(
   projectId: string,
   name: string,
 ): Promise<{ mime: string; hash: string; body_base64: string } | null> {
-  return db
-    .prepare('SELECT mime, hash, body_base64 FROM project_files WHERE project_id = ? AND name = ?')
-    .bind(projectId, name)
-    .first()
+  const [file] = await db<{ mime: string; hash: string; body_base64: string }[]>`
+    SELECT mime, hash, body_base64 FROM alendly.project_files
+     WHERE project_id = ${projectId} AND name = ${name}`
+  return file ?? null
 }
 
 export async function rotatePrivateLink(db: Database, projectId: string): Promise<number> {
-  const version = await db
-    .prepare(
-      `UPDATE projects SET private_link_version = private_link_version + 1
-        WHERE id = ? RETURNING private_link_version`,
-    )
-    .bind(projectId)
-    .first<number>('private_link_version')
-  return version!
+  const [row] = await db<{ private_link_version: number }[]>`
+    UPDATE alendly.projects SET private_link_version = private_link_version + 1
+     WHERE id = ${projectId} RETURNING private_link_version`
+  return row!.private_link_version
 }
 
 export async function saveLimits(
@@ -99,8 +99,8 @@ export async function saveLimits(
   projectId: string,
   limits: { public: number; private: number },
 ): Promise<void> {
-  await db
-    .prepare('UPDATE projects SET max_future_public = ?, max_future_private = ? WHERE id = ?')
-    .bind(limits.public, limits.private, projectId)
-    .run()
+  await db`
+    UPDATE alendly.projects
+       SET max_future_public = ${limits.public}, max_future_private = ${limits.private}
+     WHERE id = ${projectId}`
 }

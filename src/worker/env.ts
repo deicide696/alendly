@@ -1,8 +1,6 @@
-/** The part of a D1 database that Alendly uses. */
-export type Database = import('@cloudflare/workers-types').D1Database
-
 export interface Env {
-  DB: Database
+  /** The way to the Postgres database, which in Supabase needs no address or key of its own here. */
+  HYPERDRIVE: { connectionString: string }
   ASSETS?: { fetch(input: string | URL | Request): Promise<Response> }
   /** Optional Cloudflare rate limiter for the listing of slots, which reads the calendar live. */
   SLOTS_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> }
