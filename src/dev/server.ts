@@ -16,7 +16,7 @@ export function serveFakeServices(port: number): { fake: FakeServices; server: S
       response.writeHead(200, { 'content-type': 'application/json' })
       return response.end(JSON.stringify(fake.mails))
     }
-    if (url.pathname === '/google/auth') return page(consent(url))
+    if (url.pathname === '/google/auth') return page(consent(fake, url))
 
     const answer = await fake.fetch(url.href, {
       method: request.method!,
@@ -49,7 +49,7 @@ function inbox(fake: FakeServices): string {
   return frame('Correos de prueba', mails.join(''))
 }
 
-function consent(url: URL): string {
+function consent(fake: FakeServices, url: URL): string {
   const back = (extra: Record<string, string>) => {
     const target = new URL(url.searchParams.get('redirect_uri')!)
     target.search = new URLSearchParams({
@@ -58,9 +58,20 @@ function consent(url: URL): string {
     }).toString()
     return escape(target.href)
   }
+  const no = back({ error: 'access_denied' })
+  if (url.searchParams.get('scope')!.includes('calendar')) {
+    return frame(
+      'Google de prueba',
+      `<p>Aquí Google pediría permiso para ver cuándo estás en algo y crear las citas.</p><p><a href="${back({ code: 'laura' })}">Permitir</a> · <a href="${no}">No permitir</a></p>`,
+    )
+  }
+  const accounts = Object.entries(fake.accounts).map(
+    ([code, { name, email, hd }]) =>
+      `<li><a href="${back({ code })}">${escape(name)}</a><br>${escape(email)}${hd ? '' : ' (su correo no es de Google)'}</li>`,
+  )
   return frame(
     'Google de prueba',
-    `<p>Aquí Google pediría permiso para ver cuándo estás en algo y crear las citas.</p><p><a href="${back({ code: 'fake' })}">Permitir</a> · <a href="${back({ error: 'access_denied' })}">No permitir</a></p>`,
+    `<p>Elige una cuenta:</p><ul>${accounts.join('')}</ul><p><a href="${no}">Cancelar</a></p>`,
   )
 }
 

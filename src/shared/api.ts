@@ -2,14 +2,17 @@ import type { EventRules, Hours, Overrides, ProjectSettings } from './config.ts'
 
 /** What the Worker and the browser say to each other. */
 
-/** The panel holds the data of everybody, so guessing its code has to be a hundred times harder. */
-export const CODE_DIGITS = { client: 6, host: 8 } as const
+export const CODE_DIGITS = 6
 
 /** What the page needs before anything else. It travels inside the HTML. */
 export interface PublicProject {
   slug: string
   settings: ProjectSettings
   turnstileSiteKey: string | null
+  /** Whether this installation lets people in with Google. */
+  google: boolean
+  /** The browser brought the cookie of somebody who proved who they are. It may have ended. */
+  visitor: boolean
 }
 
 export interface PublicEventType {
@@ -35,12 +38,12 @@ export interface BookingRequest {
   idempotencyKey: string
   /** From the private link. */
   privateToken?: string | undefined
-  /** Without it, the data of the contact who proved their e-mail is used. */
+  /** Without it, or without the phone, what Alendly has of the visitor is used. */
   person?:
     | {
         name: string
-        phone: string
-        /** Whoever proved their e-mail books with that one, whatever comes here. */
+        phone?: string | undefined
+        /** Only of somebody who types their data: a visitor books with the address they proved. */
         email?: string
       }
     | undefined
@@ -67,11 +70,26 @@ export interface MyAppointment {
   canChange: boolean
 }
 
+/** Who is visiting. Their address and phone never come back whole, not even to them. */
 export interface MeAnswer {
+  /** Such as "ma•••@example.com". */
+  emailHint: string
   /** `null` while Alendly has no data of this person. */
-  person: { name: string; phone: string } | null
+  person: { name: string; phoneHint: string } | null
+  /** What Google calls them, to begin with. */
+  googleName: string | null
+  /** This device knows them for longer than this visit. */
+  remembered: boolean
   needsConsent: boolean
+  /** Whether one more appointment fits, by the public page and by the private link. */
+  canBook: { public: boolean; private: boolean }
   appointments: MyAppointment[]
+}
+
+export interface GoogleAnswer {
+  signedIn: boolean
+  /** When Google cannot vouch for the address: it fills in the form, and proves nothing. */
+  person: { name: string; email: string } | null
 }
 
 export interface PanelAppointment {
@@ -104,7 +122,14 @@ export interface PanelEventType extends EventRules {
 }
 
 export interface PanelState {
-  host: { name: string; email: string; timeZone: string; calendar: 'google' | 'none' }
+  host: {
+    name: string
+    email: string
+    /** The Google account they came in with. */
+    account: string
+    timeZone: string
+    calendar: 'google' | 'none'
+  }
   google: {
     configured: boolean
     status: 'none' | 'active' | 'broken'

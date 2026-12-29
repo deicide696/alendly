@@ -38,7 +38,7 @@ function input(overrides: Partial<NewBooking> = {}): NewBooking {
     eventType: types[0]!,
     freeHosts: [host],
     startsAt: friday('10:00'),
-    contact: { id: person, emailFp: person, dataEnc: 'x', update: false },
+    contact: { id: person, emailFp: person, phoneFp: person, dataEnc: 'x', update: false },
     detailsEnc: 'x',
     clientTimeZone: 'America/Bogota',
     idempotencyKey: crypto.randomUUID(),
@@ -69,8 +69,10 @@ const settled = async (all: Promise<unknown>[]) => {
 async function addHost(slug: string, priority = 2): Promise<string> {
   const id = crypto.randomUUID()
   await owner`
-    INSERT INTO alendly.hosts (id, project_id, slug, name, email, time_zone, calendar)
-    VALUES (${id}, ${project}, ${slug}, ${slug}, ${`${slug}@example.com`}, 'America/Bogota', 'none')`
+    INSERT INTO alendly.hosts
+      (id, project_id, slug, name, email, google_accounts, time_zone, calendar)
+    VALUES (${id}, ${project}, ${slug}, ${slug}, ${`${slug}@example.com`}, '{}', 'America/Bogota',
+            'none')`
   await owner`
     INSERT INTO alendly.event_type_hosts (event_type_id, host_id, priority)
     VALUES (${types[0]!.id}, ${id}, ${priority})`

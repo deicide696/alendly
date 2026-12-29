@@ -53,6 +53,7 @@ panelRoutes.get('/state', async (c) => {
     host: {
       name: host.name,
       email: host.email,
+      account: c.get('account'),
       timeZone: host.timeZone,
       calendar: host.calendar,
     },

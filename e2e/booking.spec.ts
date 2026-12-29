@@ -102,7 +102,7 @@ test('quien ya viene reserva con el enlace privado sin escribir sus datos', asyn
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await page.getByRole('button', { name: 'Confirmar cita' }).click()
   await expect(page.getByRole('heading', { name: 'Tu cita está confirmada' })).toBeVisible()
-  await page.getByRole('button', { name: 'Ver mis citas' }).click()
+  await page.getByRole('link', { name: 'Ver mis citas' }).click()
   await expect(page.getByRole('link', { name: 'Mover o cancelar' })).toHaveCount(2)
 })
 

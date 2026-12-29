@@ -22,6 +22,13 @@ export interface FakeEvent {
   hangoutLink?: string
 }
 
+interface Account {
+  email: string
+  email_verified: boolean
+  name: string
+  hd?: string
+}
+
 const SCOPES =
   'openid email https://www.googleapis.com/auth/calendar.events.freebusy https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly'
 
@@ -36,6 +43,23 @@ export class FakeServices {
   /** Answer this status to every call of a service, to see what happens. */
   failing: { google?: number | undefined; mail?: number | undefined } = {}
   grantedScopes = SCOPES
+  /** Who can sign in, by the code that Google sends them back with. */
+  readonly accounts: Record<string, Account> = {
+    laura: {
+      email: 'profesional@example.com',
+      email_verified: true,
+      name: 'Laura Ejemplo',
+      hd: 'example.com',
+    },
+    marta: {
+      email: 'marta@example.com',
+      email_verified: true,
+      name: 'Marta Nuñez Prueba',
+      hd: 'example.com',
+    },
+    // A Google account over a mailbox that is not of Google.
+    julian: { email: 'julian@example.org', email_verified: true, name: 'Julián Prueba' },
+  }
   meetIsLate = false
 
   readonly fetch = async (input: string, init: RequestInit = {}): Promise<Response> => {
@@ -78,7 +102,9 @@ export class FakeServices {
     const body = new URLSearchParams(String(init.body))
     if (this.revoked) return json({ error: 'invalid_grant' }, 400)
     if (body.get('grant_type') === 'refresh_token') return json({ access_token: 'fake-access' })
-    const claims = btoa(JSON.stringify({ email: 'profesional@example.com' }))
+    const account = this.accounts[body.get('code') ?? '']
+    if (!account) return json({ error: 'invalid_grant' }, 400)
+    const claims = Buffer.from(JSON.stringify(account)).toString('base64url')
     return json({
       access_token: 'fake-access',
       refresh_token: 'fake-refresh',

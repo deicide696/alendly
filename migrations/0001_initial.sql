@@ -54,7 +54,8 @@ CREATE TABLE hosts (
   project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
   slug TEXT NOT NULL,
   name TEXT NOT NULL,
-  email TEXT NOT NULL CHECK (email = lower(email)),
+  email TEXT NOT NULL CHECK (email = lower(email)), -- where the notices go
+  google_accounts TEXT[] NOT NULL, -- who may enter the panel, as mailbox() writes them
   time_zone TEXT NOT NULL,
   -- 'none' takes bookings without reading any calendar: for local work and demos.
   calendar TEXT NOT NULL DEFAULT 'google' CHECK (calendar IN ('google', 'none')),
@@ -128,11 +129,15 @@ CREATE TABLE contacts (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
   email_fp TEXT NOT NULL, -- HMAC of the e-mail, to find it without reading it
+  phone_fp TEXT NOT NULL, -- the same of the phone, which several people may share
   data_enc TEXT NOT NULL,
+  session_version INTEGER NOT NULL DEFAULT 1, -- a device that remembers an older one is forgotten
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
   UNIQUE (project_id, email_fp)
 );
+
+CREATE INDEX contacts_phone ON contacts (project_id, phone_fp);
 
 CREATE TABLE bookings (
   id TEXT PRIMARY KEY,
@@ -188,9 +193,7 @@ CREATE INDEX consents_contact ON consents (contact_id, version);
 CREATE TABLE access_codes (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
-  purpose TEXT NOT NULL CHECK (purpose IN ('client', 'host')),
-  email_fp TEXT NOT NULL,
-  email_enc TEXT NOT NULL,
+  email_enc TEXT NOT NULL, -- of nobody, when no contact has the phone that asked for it
   attempts INTEGER NOT NULL DEFAULT 0,
   used_at BIGINT,
   expires_at BIGINT NOT NULL,

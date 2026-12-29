@@ -21,7 +21,7 @@ googleRoutes.get('/start', async (c) => {
     verifier,
     expiresAt: s.now + STATE_LIFE,
   })
-  return c.redirect(consentUrl(s.to, client(c), { state, challenge, loginHint: host.email }))
+  return c.redirect(consentUrl(s.to, client(c), { state, challenge, loginHint: c.get('account') }))
 })
 
 /** Google sends the host back here, with a code or with a refusal. */

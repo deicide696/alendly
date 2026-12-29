@@ -1,7 +1,9 @@
 import type { PublicProject } from '../shared/api.ts'
 import { fromBase64, toBase64Url } from './crypto.ts'
 import { projectFile, type Project } from './db/projects.ts'
+import { googleConfigured } from './google/session.ts'
 import type { Ctx } from './http.ts'
+import { hasVisitorCookie } from './visitor.ts'
 
 /** The page, with the brand and texts of the project already in it: it shows without a flash. */
 export async function servePage(c: Ctx): Promise<Response> {
@@ -12,6 +14,8 @@ export async function servePage(c: Ctx): Promise<Response> {
     slug: project.slug,
     settings: project.settings,
     turnstileSiteKey: c.env.TURNSTILE_SITE_KEY || null,
+    google: googleConfigured(c.get('s')),
+    visitor: hasVisitorCookie(c),
   }
   const html = (await asset.text())
     .replace('<html lang="es">', () => `<html lang="${escape(project.settings.locale)}">`)

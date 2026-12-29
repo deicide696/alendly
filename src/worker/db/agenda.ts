@@ -1,5 +1,6 @@
 import type { EventRules, Hours, Overrides, Weekly } from '../../shared/config.ts'
 import type { HostCalendar } from '../../shared/slots.ts'
+import { mailbox } from '../crypto.ts'
 import { oneAtATime, type Database } from './client.ts'
 
 export interface EventType extends EventRules {
@@ -89,6 +90,7 @@ export interface Host {
   email: string
   timeZone: string
   calendar: 'google' | 'none'
+  googleAccounts: string[]
   sessionVersion: number
 }
 
@@ -99,6 +101,7 @@ interface HostRow {
   email: string
   time_zone: string
   calendar: 'google' | 'none'
+  google_accounts: string[]
   session_version: number
 }
 
@@ -110,6 +113,7 @@ function toHost(row: HostRow): Host {
     email: row.email,
     timeZone: row.time_zone,
     calendar: row.calendar,
+    googleAccounts: row.google_accounts,
     sessionVersion: row.session_version,
   }
 }
@@ -119,13 +123,15 @@ export async function hostById(db: Database, id: string): Promise<Host | null> {
   return row ? toHost(row) : null
 }
 
-export async function hostByEmail(
+export async function hostByGoogleAccount(
   db: Database,
   projectId: string,
   email: string,
 ): Promise<Host | null> {
   const [row] = await db<HostRow[]>`
-    SELECT * FROM alendly.hosts WHERE project_id = ${projectId} AND email = ${email} AND active`
+    SELECT * FROM alendly.hosts
+     WHERE project_id = ${projectId} AND ${mailbox(email)} = ANY (google_accounts) AND active
+     ORDER BY id LIMIT 1`
   return row ? toHost(row) : null
 }
 

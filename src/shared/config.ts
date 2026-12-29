@@ -159,8 +159,10 @@ export const ConfigSchema = z
       host: z.strictObject({
         slug,
         name: z.string().min(1).max(80),
-        /** Receives the notices and signs in to the panel. */
+        /** Receives the notices. */
         email: z.email(),
+        /** The Google accounts that open the panel. Without them, the one of `email`. */
+        googleAccounts: z.array(z.email()).min(1).max(10).optional(),
         timeZone,
         calendar: z.enum(['google', 'none']).default('google'),
         weekly: WeeklySchema,

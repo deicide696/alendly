@@ -1,3 +1,4 @@
+import { fromBase64, normalizeEmail, toBase64Url } from '../crypto.ts'
 import type { Endpoints } from '../env.ts'
 import { ServiceError } from '../errors.ts'
 import type { Fetch } from '../services.ts'
@@ -22,19 +23,39 @@ export function consentUrl(
   client: GoogleClient,
   options: { state: string; challenge: string; loginHint: string },
 ): string {
+  return authUrl(to, client, options, {
+    scope: SCOPES.join(' '),
+    access_type: 'offline',
+    // Without it Google hands a refresh token only the first time.
+    prompt: 'consent',
+    login_hint: options.loginHint,
+  })
+}
+
+/** Only who they are. The choice of account always shows: the device may be shared. */
+export function signInUrl(
+  to: Endpoints,
+  client: GoogleClient,
+  options: { state: string; challenge: string },
+): string {
+  return authUrl(to, client, options, { scope: 'openid email profile', prompt: 'select_account' })
+}
+
+function authUrl(
+  to: Endpoints,
+  client: GoogleClient,
+  options: { state: string; challenge: string },
+  asks: Record<string, string>,
+): string {
   const url = new URL(to.googleAuth)
   url.search = new URLSearchParams({
     client_id: client.id,
     redirect_uri: client.redirectUri,
     response_type: 'code',
-    scope: SCOPES.join(' '),
-    access_type: 'offline',
-    // Without it Google hands a refresh token only the first time.
-    prompt: 'consent',
     state: options.state,
     code_challenge: options.challenge,
     code_challenge_method: 'S256',
-    login_hint: options.loginHint,
+    ...asks,
   }).toString()
   return url.toString()
 }
@@ -69,14 +90,14 @@ async function token(
   throw new ServiceError(`google_token_${response.status}`)
 }
 
-export async function exchangeCode(
+function redeem(
   fetch: Fetch,
   to: Endpoints,
   client: GoogleClient,
   code: string,
   verifier: string,
-): Promise<{ refreshToken: string; email: string }> {
-  const answer = await token(fetch, to, {
+): Promise<TokenAnswer> {
+  return token(fetch, to, {
     grant_type: 'authorization_code',
     code,
     code_verifier: verifier,
@@ -84,27 +105,53 @@ export async function exchangeCode(
     client_secret: client.secret,
     redirect_uri: client.redirectUri,
   })
+}
+
+export async function exchangeCode(
+  ...asked: Parameters<typeof redeem>
+): Promise<{ refreshToken: string; email: string }> {
+  const answer = await redeem(...asked)
   // Google lets people untick permissions one by one.
   const granted = new Set((answer.scope ?? '').split(' '))
   if (!SCOPES.filter((scope) => scope.startsWith('https:')).every((scope) => granted.has(scope))) {
     throw new ServiceError('google_missing_permissions', true)
   }
-  const email = emailOf(answer.id_token)
+  const email = claimsOf(answer.id_token).email
   if (!answer.refresh_token || !email) throw new ServiceError('google_incomplete_answer', true)
   return { refreshToken: answer.refresh_token, email }
 }
 
+export interface GoogleAccount {
+  email: string
+  name: string
+  /** Google runs that mailbox, so its owner is who signed in. Of any other it only heard once. */
+  trusted: boolean
+}
+
+/** Who signed in. The token that comes along is not kept nor used. */
+export async function identify(...asked: Parameters<typeof redeem>): Promise<GoogleAccount> {
+  const { email, email_verified, name, hd } = claimsOf((await redeem(...asked)).id_token)
+  if (!email) throw new ServiceError('google_incomplete_answer', true)
+  // https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+  const trusted = /@gmail\.com$/i.test(email) || (email_verified === true && Boolean(hd))
+  return { email: normalizeEmail(email), name: (name ?? '').trim().slice(0, 100), trusted }
+}
+
+interface Claims {
+  email?: string
+  email_verified?: boolean
+  name?: string
+  /** The domain of the company, when Google Workspace runs its mail. */
+  hd?: string
+}
+
 /** The id token came straight from Google over TLS, so its signature adds nothing here. */
-function emailOf(idToken: string | undefined): string | null {
-  const payload = idToken?.split('.')[1]
-  if (!payload) return null
+function claimsOf(idToken: string | undefined): Claims {
   try {
-    const claims = JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/'))) as {
-      email?: string
-    }
-    return claims.email ?? null
+    const payload = fromBase64(idToken!.split('.')[1]!)
+    return JSON.parse(new TextDecoder().decode(payload)) as Claims
   } catch {
-    return null
+    return {}
   }
 }
 
@@ -134,14 +181,7 @@ export async function revoke(fetch: Fetch, to: Endpoints, refreshToken: string):
 }
 
 export async function pkce(): Promise<{ verifier: string; challenge: string }> {
-  const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)))
+  const verifier = toBase64Url(crypto.getRandomValues(new Uint8Array(32)))
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  return { verifier, challenge: base64Url(new Uint8Array(digest)) }
-}
-
-function base64Url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replaceAll('=', '')
+  return { verifier, challenge: toBase64Url(new Uint8Array(digest)) }
 }

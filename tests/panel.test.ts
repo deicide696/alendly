@@ -3,9 +3,10 @@ import { friday, MIN, START } from './database.ts'
 import {
   bookAsNew,
   bookingBody,
+  cookies,
   createWorld,
+  googleSignIn,
   signInClient,
-  lastCode,
   signInHost,
   type World,
 } from './harness.ts'
@@ -27,7 +28,8 @@ test('is closed without the session of a host', async () => {
   const client = await signInClient(w, 'marta@example.com')
   expect((await w.api('/api/panel/state', undefined, { headers: client })).status).toBe(401)
   // The session of a client, put in the cookie of the host, opens nothing either.
-  const cookie = `alendly_panel=${client.authorization!.slice(7)}`
+  const cookie = client.cookie!.replace('alendly_visitor', 'alendly_panel')
+  expect(cookie).toMatch(/^alendly_panel=v1/)
   expect((await w.api('/api/panel/state', undefined, { headers: { cookie } })).status).toBe(401)
 })
 
@@ -159,15 +161,15 @@ describe('another project', () => {
       INSERT INTO alendly.projects (id, slug, hostname, settings, created_at)
       SELECT 'otro', 'otro', 'otra.example.com', settings, ${START}::bigint FROM alendly.projects`
     await w.db`
-      INSERT INTO alendly.hosts (id, project_id, slug, name, email, time_zone, calendar)
-      VALUES ('h2', 'otro', 'h2', 'Otro', 'otro@example.com', 'America/Bogota', 'none')`
+      INSERT INTO alendly.hosts
+        (id, project_id, slug, name, email, google_accounts, time_zone, calendar)
+      VALUES ('h2', 'otro', 'h2', 'Otro', 'otro@example.com', '{marta@example.com}',
+              'America/Bogota', 'none')`
     w.env.DEFAULT_PROJECT = 'otro'
     expect((await w.api('/api/manage', { token })).status).toBe(404)
     expect((await w.api('/api/panel/state', undefined, { headers })).status).toBe(401)
-    const { body } = await w.api('/api/access/code', { email: 'otro@example.com', purpose: 'host' })
-    const code = lastCode(w, 'otro@example.com')
-    const entered = await w.api('/api/access/verify', { id: body.id, code, purpose: 'host' })
-    headers = { cookie: entered.headers.get('set-cookie')!.split(';')[0]! }
+    expect((await googleSignIn(w, 'host', 'laura')).body.error).toBe('account_not_allowed')
+    headers = cookies(await googleSignIn(w, 'host', 'marta'))
     expect(await appointments()).toEqual([])
     expect((await send(`/appointments/${id}/cancel`)).status).toBe(404)
   })

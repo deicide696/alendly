@@ -3,8 +3,11 @@
  * independent key per purpose through HKDF, so a value made for one use is worthless in another.
  */
 
+import { CODE_DIGITS } from '../shared/api.ts'
+
 type Purpose = 'contact' | 'booking' | 'google' | 'session' | 'code'
-type SignPurpose = 'email-fp' | 'manage-link' | 'private-link' | 'access-code' | 'rate-limit'
+type SignPurpose =
+  'email-fp' | 'phone-fp' | 'manage-link' | 'private-link' | 'access-code' | 'rate-limit'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -85,7 +88,13 @@ export class Vault {
 
   /** Finds a contact by e-mail without the database knowing the e-mail. */
   async emailFingerprint(projectId: string, email: string): Promise<string> {
-    return toBase64Url(await this.#sign('email-fp', `${projectId}:${normalizeEmail(email)}`))
+    return toBase64Url(await this.#sign('email-fp', `${projectId}:${mailbox(email)}`))
+  }
+
+  /** The last nine digits, so that it is the same phone with the code of the country and without. */
+  async phoneFingerprint(projectId: string, phone: string): Promise<string> {
+    const digits = phone.replaceAll(/\D/g, '').slice(-9)
+    return toBase64Url(await this.#sign('phone-fp', `${projectId}:${digits}`))
   }
 
   async rateLimitKey(parts: string): Promise<string> {
@@ -93,10 +102,10 @@ export class Vault {
   }
 
   /** A few digits that only this Worker can work out from the id of the code. */
-  async accessCode(id: string, digits: number): Promise<string> {
+  async accessCode(id: string): Promise<string> {
     const bytes = await this.#sign('access-code', id)
-    const number = new DataView(bytes.buffer).getUint32(0) % 10 ** digits
-    return String(number).padStart(digits, '0')
+    const number = new DataView(bytes.buffer).getUint32(0) % 10 ** CODE_DIGITS
+    return String(number).padStart(CODE_DIGITS, '0')
   }
 
   /** `<id>.<signature>`: whoever holds it may act on that id. */
@@ -113,6 +122,16 @@ export class Vault {
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase()
+}
+
+/**
+ * The same text for every way to write one mailbox. Gmail delivers m.arta+citas@gmail.com to
+ * marta@gmail.com, and somebody who typed one comes back through Google as the other.
+ */
+export function mailbox(email: string): string {
+  const [name = '', domain] = normalizeEmail(email).split('@')
+  if (domain !== 'gmail.com' && domain !== 'googlemail.com') return normalizeEmail(email)
+  return `${name.replace(/\+.*/, '').replaceAll('.', '')}@gmail.com`
 }
 
 /** Compares without telling, by how long it takes, where the difference is. */

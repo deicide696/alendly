@@ -2,48 +2,44 @@ import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { CODE_DIGITS } from '../../shared/api.ts'
 import { call } from '../api.ts'
+import { personFromGoogle } from '../google.ts'
 import { Button, Field, Notice, Title, useAction } from './controls.tsx'
+import { GoogleButton, googleWorksHere } from './GoogleButton.tsx'
 import { useTurnstile } from './turnstile.tsx'
 
-/** An e-mail and the code that arrives there: no password to remember. */
+/** With Google, or with a code that arrives by e-mail: no password to remember. */
 export function SignIn({
   title,
   children,
-  purpose,
   onDone,
 }: {
   title: string
   children?: ComponentChildren
-  purpose: 'client' | 'host'
-  onDone: (session: string | undefined) => void
+  onDone: () => void
 }) {
-  const [email, setEmail] = useState('')
+  const [google] = useState(personFromGoogle)
+  const [to, setTo] = useState(google?.email ?? '')
   const [code, setCode] = useState('')
   const [asked, setAsked] = useState<string | null>(null)
   const { busy, error, run, clear } = useAction()
   const turnstile = useTurnstile()
-  const digits = CODE_DIGITS[purpose]
 
   const ask = () =>
     run(async () => {
       const turnstileToken = await turnstile.prove()
-      const { id } = await call<{ id: string }>('/access/code', { email, purpose, turnstileToken })
+      const { id } = await call<{ id: string }>('/access/code', { to, turnstileToken })
       setCode('')
       setAsked(id)
     })
   const verify = () =>
     run(async () => {
-      const answer = await call<{ session?: string }>('/access/verify', {
-        id: asked,
-        code,
-        purpose,
-      })
-      onDone(answer.session)
+      await call('/access/verify', { id: asked, code })
+      onDone()
     })
 
   return (
     <section class="card narrow">
-      <Title key={asked ? 'code' : 'email'}>{asked ? 'Escribe el código' : title}</Title>
+      <Title key={asked ? 'code' : 'who'}>{asked ? 'Escribe el código' : title}</Title>
       {asked ? (
         <form
           onSubmit={(event) => {
@@ -52,16 +48,22 @@ export function SignIn({
           }}
         >
           <p>
-            {purpose === 'host' ? 'Si ese es el correo del panel, enviamos' : 'Enviamos'} un código
-            de {digits} números a <strong>{email}</strong>. Puede tardar un minuto.
+            {to.includes('@') ? (
+              <>
+                Enviamos un código de {CODE_DIGITS} números a <strong>{to}</strong>.
+              </>
+            ) : (
+              `Si ya reservaste con ese celular, enviamos un código de ${CODE_DIGITS} números al correo que diste ese día.`
+            )}{' '}
+            Puede tardar un minuto.
           </p>
           <Field
             label="Código"
             value={code}
-            onValue={(value) => setCode(value.replaceAll(/\D/g, '').slice(0, digits))}
+            onValue={(value) => setCode(value.replaceAll(/\D/g, '').slice(0, CODE_DIGITS))}
             inputMode="numeric"
             autoComplete="one-time-code"
-            pattern={`\\d{${digits}}`}
+            pattern={`\\d{${CODE_DIGITS}}`}
             required
             class="code"
           />
@@ -80,31 +82,52 @@ export function SignIn({
                 setAsked(null)
               }}
             >
-              Cambiar el correo
+              Cambiar el correo o celular
             </Button>
           </p>
         </form>
       ) : (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            void ask()
-          }}
-        >
+        <>
           {children}
-          <Field
-            label="Correo"
-            type="email"
-            value={email}
-            onValue={setEmail}
-            autoComplete="email"
-            required
-          />
-          {error && <Notice kind="error">{error.text}</Notice>}
-          <Button kind="primary" type="submit" busy={busy}>
-            Enviarme un código
-          </Button>
-        </form>
+          {google ? (
+            <Notice>
+              Google no nos confirma ese correo. Te enviamos un código para comprobarlo.
+            </Notice>
+          ) : (
+            googleWorksHere && (
+              <>
+                <GoogleButton who="client" />
+                <p class="or">o con un código</p>
+              </>
+            )
+          )}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void ask()
+            }}
+          >
+            <Field
+              label="Correo o celular"
+              hint="El código te llega siempre al correo."
+              value={to}
+              onValue={setTo}
+              autoComplete="email"
+              inputMode="email"
+              required
+            />
+            {error && (
+              <Notice kind="error">
+                {error.code === 'invalid_body'
+                  ? 'Escribe un correo o un celular completo.'
+                  : error.text}
+              </Notice>
+            )}
+            <Button kind="primary" type="submit" busy={busy}>
+              Enviarme un código
+            </Button>
+          </form>
+        </>
       )}
       {turnstile.widget}
     </section>

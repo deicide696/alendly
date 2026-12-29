@@ -168,17 +168,17 @@ describe('nobody learns who is a client', () => {
     expect((await slots())['2027-01-08']).toContain(friday('08:00'))
   })
 
-  test('asking for a code answers the same with any address', async () => {
+  test('asking for a code answers the same with any address or phone', async () => {
     await bookAsNew(w)
-    for (const purpose of ['client', 'host'] as const) {
-      const known = await w.api('/api/access/code', {
-        email: purpose === 'host' ? 'profesional@example.com' : 'marta@example.com',
-        purpose,
-      })
-      const unknown = await w.api('/api/access/code', { email: 'nadie@example.com', purpose })
-      expect(Object.keys(known.body)).toEqual(['id'])
-      expect(Object.keys(unknown.body)).toEqual(['id'])
-      expect(unknown.status).toBe(known.status)
+    for (const [known, unknown] of [
+      ['marta@example.com', 'nadie@example.com'],
+      ['300 000 0001', '300 999 9999'],
+    ]) {
+      const one = await w.api('/api/access/code', { to: known })
+      const other = await w.api('/api/access/code', { to: unknown })
+      expect(Object.keys(one.body)).toEqual(['id'])
+      expect(Object.keys(other.body)).toEqual(['id'])
+      expect(other.status).toBe(one.status)
     }
   })
 
@@ -194,7 +194,7 @@ describe('nobody learns who is a client', () => {
     const me = await w.api('/api/me', undefined, {
       headers: await signInClient(w, 'marta@example.com'),
     })
-    expect(me.body.person).toEqual({ name: 'Marta Prueba', phone: '+57 300 000 0001' })
+    expect(me.body.person).toEqual({ name: 'Marta Prueba', phoneHint: '••• 0001' })
   })
 })
 
@@ -205,13 +205,12 @@ describe('abuse', () => {
   })
 
   test('codes have a limit, and a stranger cannot use up the one of somebody else', async () => {
-    const ask = (ip: string) =>
-      w.api('/api/access/code', { email: 'marta@example.com', purpose: 'client' }, { ip })
+    const ask = (ip: string) => w.api('/api/access/code', { to: 'marta@example.com' }, { ip })
     const { id } = (await ask('192.0.2.1')).body
     const code = w.fake.mails.at(-1)!.subject.slice(0, 6)
     for (let i = 0; i < 5; i++) expect((await ask('192.0.2.66')).status).toBe(200)
     expect((await ask('192.0.2.66')).body.error).toBe('too_many_tries')
-    const verified = await w.api('/api/access/verify', { id, code, purpose: 'client' })
+    const verified = await w.api('/api/access/verify', { id, code })
     expect(verified.status).toBe(200)
     expect((await ask('192.0.2.1')).status).toBe(200)
     w.clock.now += 60 * MIN
@@ -229,14 +228,10 @@ describe('abuse', () => {
   })
 
   test('a code allows five tries', async () => {
-    const { body } = await w.api('/api/access/code', {
-      email: 'marta@example.com',
-      purpose: 'client',
-    })
+    const { body } = await w.api('/api/access/code', { to: 'marta@example.com' })
     const right = w.fake.mails.at(-1)!.subject.slice(0, 6)
     const wrong = right === '000000' ? '000001' : '000000'
-    const verify = (code: string) =>
-      w.api('/api/access/verify', { id: body.id, code, purpose: 'client' })
+    const verify = (code: string) => w.api('/api/access/verify', { id: body.id, code })
     for (let i = 0; i < 5; i++) expect((await verify(wrong)).status).toBe(401)
     expect((await verify(right)).status).toBe(401)
   })

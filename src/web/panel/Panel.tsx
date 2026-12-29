@@ -2,8 +2,8 @@ import { useEffect, useState } from 'preact/hooks'
 import type { PanelState } from '../../shared/api.ts'
 import { call, codeOf } from '../api.ts'
 import { project } from '../project.ts'
-import { Button, Loading, LoadFailed, Notice, useLoad } from '../ui/controls.tsx'
-import { SignIn } from '../ui/SignIn.tsx'
+import { Button, Loading, LoadFailed, Notice, Title, useLoad } from '../ui/controls.tsx'
+import { googleWorksHere, GoogleButton } from '../ui/GoogleButton.tsx'
 import { Appointments } from './Appointments.tsx'
 import { EventTypes } from './EventTypes.tsx'
 import { Schedule } from './Schedule.tsx'
@@ -24,16 +24,12 @@ const readTab = (): Tab => {
 
 export function Panel() {
   const [tab, setTab] = useState(readTab)
-  const [signedIn, setSignedIn] = useState(0)
   useEffect(() => {
     const read = () => setTab(readTab())
     addEventListener('hashchange', read)
     return () => removeEventListener('hashchange', read)
   }, [])
-  const state = useLoad(
-    (signal) => call<PanelState>('/panel/state', undefined, { signal }),
-    [signedIn],
-  )
+  const state = useLoad((signal) => call<PanelState>('/panel/state', undefined, { signal }), [])
 
   // The session may end while something else is being saved.
   useEffect(() => {
@@ -45,11 +41,7 @@ export function Panel() {
   if (state.error && codeOf(state.error) === 'session_expired') {
     return (
       <PanelFrame>
-        <SignIn
-          title={`Panel de ${project.settings.brand.name}`}
-          purpose="host"
-          onDone={() => setSignedIn((n) => n + 1)}
-        />
+        <Enter />
       </PanelFrame>
     )
   }
@@ -88,6 +80,24 @@ export function Panel() {
       {tab === 'tipos' && <EventTypes {...props} />}
       {tab === 'ajustes' && <Settings {...props} />}
     </PanelFrame>
+  )
+}
+
+/** Only with Google, and only the accounts that the configuration names. */
+function Enter() {
+  return (
+    <section class="card narrow">
+      <Title>Panel de {project.settings.brand.name}</Title>
+      {googleWorksHere ? (
+        <GoogleButton who="host" />
+      ) : (
+        <Notice kind="error">
+          {project.google
+            ? 'Google no deja entrar desde esta aplicación. Abre esta página en Safari o en Chrome.'
+            : 'Esta instalación todavía no tiene los datos de Google, y sin ellos no se puede entrar.'}
+        </Notice>
+      )}
+    </section>
   )
 }
 

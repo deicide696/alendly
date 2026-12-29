@@ -4,6 +4,7 @@ import { oneAtATime, type Database, type Transaction } from './client.ts'
 export interface Contact {
   id: string
   data_enc: string
+  session_version: number
 }
 
 export async function contactByFingerprint(
@@ -12,15 +13,34 @@ export async function contactByFingerprint(
   emailFp: string,
 ): Promise<Contact | null> {
   const [contact] = await db<Contact[]>`
-    SELECT id, data_enc FROM alendly.contacts
+    SELECT id, data_enc, session_version FROM alendly.contacts
      WHERE project_id = ${projectId} AND email_fp = ${emailFp}`
   return contact ?? null
 }
 
 export async function contactById(db: Database, id: string): Promise<Contact | null> {
   const [contact] = await db<Contact[]>`
-    SELECT id, data_enc FROM alendly.contacts WHERE id = ${id}`
+    SELECT id, data_enc, session_version FROM alendly.contacts WHERE id = ${id}`
   return contact ?? null
+}
+
+/** Whoever booked last with that phone. */
+export async function contactByPhone(
+  db: Database,
+  projectId: string,
+  phoneFp: string,
+): Promise<Contact | null> {
+  const [contact] = await db<Contact[]>`
+    SELECT id, data_enc, session_version FROM alendly.contacts
+     WHERE project_id = ${projectId} AND phone_fp = ${phoneFp}
+     ORDER BY updated_at DESC LIMIT 1`
+  return contact ?? null
+}
+
+/** Every device that remembers this person forgets them. */
+export async function forgetDevices(db: Database, contactId: string): Promise<void> {
+  await db`
+    UPDATE alendly.contacts SET session_version = session_version + 1 WHERE id = ${contactId}`
 }
 
 export async function hasConsent(
@@ -103,7 +123,6 @@ const CODE_ATTEMPTS = 5
 export interface AccessCode {
   id: string
   project_id: string
-  purpose: 'client' | 'host'
   email_enc: string
   expires_at: number
 }
@@ -113,8 +132,6 @@ export async function createAccessCode(
   code: {
     id: string
     projectId: string
-    purpose: 'client' | 'host'
-    emailFp: string
     emailEnc: string
     now: number
   },
@@ -123,9 +140,8 @@ export async function createAccessCode(
   await db`
     WITH code AS (
       INSERT INTO alendly.access_codes
-        (id, project_id, purpose, email_fp, email_enc, expires_at, created_at)
-      VALUES (${code.id}, ${code.projectId}, ${code.purpose}, ${code.emailFp}, ${code.emailEnc},
-              ${code.now + CODE_LIFE}, ${code.now})
+        (id, project_id, email_enc, expires_at, created_at)
+      VALUES (${code.id}, ${code.projectId}, ${code.emailEnc}, ${code.now + CODE_LIFE}, ${code.now})
       RETURNING id, project_id, created_at)
     INSERT INTO alendly.jobs (id, project_id, kind, access_code_id, run_at)
     SELECT gen_random_uuid(), project_id, 'mail_code', id, created_at FROM code`
@@ -134,11 +150,11 @@ export async function createAccessCode(
 /** Spends one of the attempts of a code and returns it, or `null` if it can no longer be used. */
 export async function tryAccessCode(
   db: Database,
-  key: { id: string; projectId: string; purpose: 'client' | 'host'; now: number },
+  key: { id: string; projectId: string; now: number },
 ): Promise<AccessCode | null> {
   const [code] = await db<AccessCode[]>`
     UPDATE alendly.access_codes SET attempts = attempts + 1
-     WHERE id = ${key.id} AND project_id = ${key.projectId} AND purpose = ${key.purpose}
+     WHERE id = ${key.id} AND project_id = ${key.projectId}
        AND used_at IS NULL AND expires_at > ${key.now} AND attempts < ${CODE_ATTEMPTS}
     RETURNING *`
   return code ?? null

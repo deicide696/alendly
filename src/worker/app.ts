@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { ApiError, CalendarUnavailable, logError } from './errors.ts'
 import { sameOrigin, withProject, type App } from './http.ts'
 import { serveBrandFile, serveOutage, servePage } from './page.ts'
+import { accessRoutes } from './routes/access.ts'
 import { googleRoutes } from './routes/google.ts'
 import { panelRoutes } from './routes/panel.ts'
 import { publicRoutes } from './routes/public.ts'
@@ -23,6 +24,8 @@ export function createApp(runtime: Runtime): Hono<App> {
   app.use(withProject(runtime))
   app.use('/api/*', sameOrigin)
 
+  // First, because signing in with Google has to be open to everybody.
+  app.route('/api', accessRoutes)
   app.route('/api/panel', panelRoutes)
   app.route('/api/google', googleRoutes)
   app.route('/api', publicRoutes)

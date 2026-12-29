@@ -72,7 +72,7 @@ interface FieldProps {
   required?: boolean
   readOnly?: boolean
   autoComplete?: string
-  inputMode?: 'numeric'
+  inputMode?: 'numeric' | 'email'
   pattern?: string
   title?: string
   minLength?: number

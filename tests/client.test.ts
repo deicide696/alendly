@@ -162,6 +162,7 @@ describe('coming back', () => {
             eventType: 'seguimiento',
             privateToken: door,
             startsAt: friday('08:00') + day * DAY,
+            person: { name: 'Marta Prueba', phone: '3000000001' },
           }),
           ...extra,
         },
@@ -171,17 +172,15 @@ describe('coming back', () => {
     expect((await book(6)).body.error).toBe('limit_reached')
   })
 
-  test('the address of the session wins over the one in the request', async () => {
+  test('who types another address is somebody else, whoever this browser knows', async () => {
     const door = await privateToken()
     const headers = await signInClient(w, EMAIL)
-    const person = { name: 'Marta', email: 'otra@example.com', phone: '3000000001' }
-    await w.api(
-      '/api/bookings',
-      bookingBody({ eventType: 'seguimiento', privateToken: door, person }),
-      { headers },
-    )
-    expect(w.fake.mails.some((m) => m.to === 'otra@example.com')).toBe(false)
-    expect((await w.api('/api/me', undefined, { headers })).body.appointments).toHaveLength(1)
+    const person = { name: 'Otra', email: 'otra@example.com', phone: '3000000002' }
+    const typed = await w.api('/api/bookings', bookingBody({ person }), { headers })
+    expect(typed.body).toEqual({ outcome: 'sent' })
+    expect((await w.api('/api/me', undefined, { headers })).body.appointments).toHaveLength(0)
+    const inPrivate = bookingBody({ eventType: 'seguimiento', privateToken: door, person })
+    expect((await w.api('/api/bookings', inPrivate, { headers })).status).toBe(401)
   })
 
   test('a new private link closes the old one', async () => {
@@ -195,22 +194,18 @@ describe('coming back', () => {
     expect((await w.api('/api/event-types', { privateToken: fresh })).status).toBe(200)
   })
 
-  test('a code works once, for ten minutes and only for its purpose', async () => {
-    const ask = async (email = EMAIL) => {
-      const { body } = await w.api('/api/access/code', { email, purpose: 'client' })
-      return { id: body.id, code: lastCode(w, email) }
+  test('a code works once and for ten minutes', async () => {
+    const ask = async () => {
+      const { body } = await w.api('/api/access/code', { to: EMAIL })
+      return { id: body.id, code: lastCode(w, EMAIL) }
     }
-    const verify = (body: object) => w.api('/api/access/verify', { purpose: 'client', ...body })
+    const verify = (body: object) => w.api('/api/access/verify', body)
     const first = await ask()
-    expect((await verify({ ...first, purpose: 'host' })).status).toBe(401)
     expect((await verify(first)).status).toBe(200)
     expect((await verify(first)).status).toBe(401)
     const late = await ask()
     w.clock.now += 10 * MIN
     expect((await verify(late)).status).toBe(401)
-    // Being the owner of a mailbox does not open the panel.
-    const host = await w.api('/api/access/code', { email: EMAIL, purpose: 'host' })
-    expect((await verify({ id: host.body.id, code: '12345678', purpose: 'host' })).status).toBe(401)
   })
 
   test('a session ends after an hour', async () => {

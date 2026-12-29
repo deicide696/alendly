@@ -1,4 +1,5 @@
 import type { Config } from '../shared/config.ts'
+import { mailbox, normalizeEmail } from '../worker/crypto.ts'
 import type { Database } from '../worker/db/client.ts'
 
 export interface BrandFile {
@@ -63,7 +64,8 @@ export async function applyConfig(
 
     const person = {
       name: host.name,
-      email: host.email.toLowerCase(),
+      email: normalizeEmail(host.email),
+      google_accounts: (host.googleAccounts ?? [host.email]).map(mailbox),
       time_zone: host.timeZone,
       calendar: host.calendar,
     }

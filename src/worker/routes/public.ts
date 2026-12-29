@@ -1,18 +1,17 @@
 import { Hono } from 'hono'
 import { DateTime } from 'luxon'
 import { z } from 'zod'
-import {
-  CODE_DIGITS,
-  type BookingAnswer,
-  type MeAnswer,
-  type MyAppointment,
-  type PublicEventType,
-  type SlotsAnswer,
+import type {
+  BookingAnswer,
+  MeAnswer,
+  MyAppointment,
+  PublicEventType,
+  SlotsAnswer,
 } from '../../shared/api.ts'
 import { byClientDay, isTimeZone, MINUTE } from '../../shared/slots.ts'
 import { availability } from '../availability.ts'
-import { normalizeEmail, sameText } from '../crypto.ts'
-import { eventTypeById, hostByEmail, listEventTypes, type EventType } from '../db/agenda.ts'
+import { normalizeEmail } from '../crypto.ts'
+import { eventTypeById, listEventTypes, type EventType } from '../db/agenda.ts'
 import {
   book,
   bookingById,
@@ -23,22 +22,13 @@ import {
   type Booking,
   type BookingDetails,
 } from '../db/bookings.ts'
-import {
-  contactByFingerprint,
-  createAccessCode,
-  hasConsent,
-  tryAccessCode,
-  useAccessCode,
-} from '../db/people.ts'
+import { hasConsent, type Contact } from '../db/people.ts'
 import { ApiError } from '../errors.ts'
 import {
   checkTurnstile,
-  clientEmail,
   doorOf,
   ip,
   limit,
-  openClientSession,
-  openHostSession,
   opensThrough,
   readBody,
   runQueued,
@@ -46,6 +36,8 @@ import {
   type Ctx,
 } from '../http.ts'
 import { openMeeting } from '../jobs.ts'
+import { currentVisitor } from '../visitor.ts'
+import { phoneSchema } from './access.ts'
 
 const HOUR = 60 * MINUTE
 
@@ -110,10 +102,7 @@ const BookingSchema = z.object({
     .object({
       name,
       email: email.optional(),
-      phone: z
-        .string()
-        .trim()
-        .regex(/^\+?[\d\s()-]{7,20}$/),
+      phone: phoneSchema.optional(),
     })
     .optional(),
   minorName: name.optional(),
@@ -128,32 +117,26 @@ publicRoutes.post('/bookings', async (c) => {
   const s = c.get('s')
   const project = c.get('project')
   const { privacy, mail } = project.settings
-  const verified = await clientEmail(c)
+  // Whoever types an address books as anybody would, even if this browser knows somebody else.
+  const visitor = body.person?.email ? null : await currentVisitor(c)
 
   // The same request, sent again by a bad connection, gets the same answer.
   const before = await bookingOfRequest(s.db, project.id, body.idempotencyKey)
-  if (before) return c.json(await answerFor(c, before, verified !== null))
+  if (before) return c.json(await answerFor(c, before, visitor !== null))
 
   await limit(c, 'book', ip(c), 20, HOUR)
-  if (!verified) await checkTurnstile(c, body.turnstileToken)
+  if (!visitor) await checkTurnstile(c, body.turnstileToken)
   const door = await doorOf(c, body.privateToken)
-  if (door === 'private' && !verified) throw new ApiError(401, 'session_expired')
+  if (door === 'private' && !visitor) throw new ApiError(401, 'session_expired')
   const eventType = await findEventType(c, body.eventType, body.privateToken)
 
-  const address = verified ?? body.person?.email
-  if (!address) throw new ApiError(400, 'invalid_body')
-  const emailFp = await s.vault.emailFingerprint(project.id, address)
+  const address = visitor?.email ?? body.person?.email
   // Only somebody who proved the mailbox is theirs may use, or change, what is stored.
-  const known = verified ? await contactByFingerprint(s.db, project.id, emailFp) : null
-  const stored = known
-    ? await s.vault.open<{ name: string; phone: string }>(
-        'contact',
-        `contact:${known.id}`,
-        known.data_enc,
-      )
-    : null
-  const person = body.person ?? stored
-  if (!person) throw new ApiError(400, 'invalid_body')
+  const known = visitor?.contact ?? null
+  const stored = known ? await openContact(c, known) : null
+  const personName = body.person?.name ?? stored?.name
+  const phone = body.person?.phone ?? stored?.phone
+  if (!address || !personName || !phone) throw new ApiError(400, 'invalid_body')
 
   // A guardian answers for a minor each time, not once and for all.
   const consented =
@@ -173,7 +156,7 @@ publicRoutes.post('/bookings', async (c) => {
 
   const id = crypto.randomUUID()
   const contactId = known?.id ?? crypto.randomUUID()
-  const contactData = { name: person.name, email: address, phone: person.phone }
+  const contactData = { name: personName, email: address, phone }
   const details: BookingDetails = {
     ...contactData,
     ...(body.minorName ? { minorName: body.minorName } : {}),
@@ -189,7 +172,8 @@ publicRoutes.post('/bookings', async (c) => {
     startsAt: body.startsAt,
     contact: {
       id: contactId,
-      emailFp,
+      emailFp: await s.vault.emailFingerprint(project.id, address),
+      phoneFp: await s.vault.phoneFingerprint(project.id, phone),
       dataEnc: await s.vault.seal('contact', `contact:${contactId}`, contactData),
       update: known !== null,
     },
@@ -201,104 +185,43 @@ publicRoutes.post('/bookings', async (c) => {
         ? { version: body.consentVersion, givenAs: body.minorName ? 'guardian' : 'self' }
         : null,
     maxFuture: door === 'private' ? project.maxFuturePrivate : project.maxFuturePublic,
-    onLimit: verified ? 'refuse' : 'hold',
+    onLimit: visitor ? 'refuse' : 'hold',
     reminders: mail.reminders,
     now: s.now,
   })
   runQueued(c)
-  if (result.kind === 'held' || !verified) return c.json({ outcome: 'sent' } as BookingAnswer)
+  if (result.kind === 'held' || !visitor) return c.json({ outcome: 'sent' } as BookingAnswer)
   return c.json(await answerFor(c, result.booking, true))
 })
 
-publicRoutes.post('/access/code', async (c) => {
-  const body = await readBody(
-    c,
-    z.object({
-      email,
-      purpose: z.enum(['client', 'host']),
-      turnstileToken: z.string().max(4000).optional(),
-    }),
-  )
-  const s = c.get('s')
-  const project = c.get('project')
-  await limit(c, 'code-ip', ip(c), 12, HOUR)
-  await limit(c, 'code-pair', `${ip(c)}:${body.email}`, 5, HOUR)
-  // Wider, so that somebody else asking for codes does not keep the owner of the mailbox out.
-  await limit(c, 'code-mail', body.email, 15, HOUR)
-  await checkTurnstile(c, body.turnstileToken)
-
-  // The answer never says whether that address belongs to somebody here.
-  const id = crypto.randomUUID()
-  if (body.purpose === 'client' || (await hostByEmail(s.db, project.id, body.email))) {
-    await createAccessCode(s.db, {
-      id,
-      projectId: project.id,
-      purpose: body.purpose,
-      emailFp: await s.vault.emailFingerprint(project.id, body.email),
-      emailEnc: await s.vault.seal('code', id, body.email),
-      now: s.now,
-    })
-    runQueued(c)
-  }
-  return c.json({ id })
-})
-
-publicRoutes.post('/access/verify', async (c) => {
-  const body = await readBody(
-    c,
-    z.object({
-      id: z.uuid(),
-      code: z.string().regex(/^\d{6,8}$/),
-      purpose: z.enum(['client', 'host']),
-    }),
-  )
-  const s = c.get('s')
-  const project = c.get('project')
-  await limit(c, 'verify-ip', ip(c), 40, HOUR)
-  const code = await tryAccessCode(s.db, {
-    id: body.id,
-    projectId: project.id,
-    purpose: body.purpose,
-    now: s.now,
-  })
-  if (!code || !sameText(await s.vault.accessCode(code.id, CODE_DIGITS[body.purpose]), body.code)) {
-    throw new ApiError(401, 'wrong_code')
-  }
-  const address = await s.vault.open<string>('code', code.id, code.email_enc)
-  if (!address || !(await useAccessCode(s.db, code.id, s.now))) {
-    throw new ApiError(401, 'wrong_code')
-  }
-  if (body.purpose === 'client') return c.json({ session: await openClientSession(c, address) })
-
-  const host = await hostByEmail(s.db, project.id, address)
-  if (!host) throw new ApiError(401, 'wrong_code')
-  await openHostSession(c, host)
-  return c.json({ ok: true })
-})
-
 publicRoutes.get('/me', async (c) => {
-  const address = await clientEmail(c)
-  if (!address) throw new ApiError(401, 'session_expired')
+  const visitor = await currentVisitor(c)
+  if (!visitor) throw new ApiError(401, 'session_expired')
   const s = c.get('s')
   const project = c.get('project')
-  const emailFp = await s.vault.emailFingerprint(project.id, address)
-  const contact = await contactByFingerprint(s.db, project.id, emailFp)
-  if (!contact) {
-    return c.json({ person: null, needsConsent: true, appointments: [] } as MeAnswer)
-  }
-  const [data, consented, bookings, types] = await Promise.all([
-    s.vault.open<{ name: string; phone: string }>(
-      'contact',
-      `contact:${contact.id}`,
-      contact.data_enc,
-    ),
-    hasConsent(s.db, contact.id, project.settings.privacy.consentVersion),
-    bookingsOfContact(s.db, contact.id, s.now),
-    listEventTypes(s.db, project.id),
-  ])
+  const { contact } = visitor
+  const [data, consented, bookings, types] = contact
+    ? await Promise.all([
+        openContact(c, contact),
+        hasConsent(s.db, contact.id, project.settings.privacy.consentVersion),
+        bookingsOfContact(s.db, contact.id, s.now),
+        listEventTypes(s.db, project.id),
+      ])
+    : [null, false, [], []]
+  const ahead = bookings.filter((booking) => booking.starts_at > s.now).length
   const answer: MeAnswer = {
-    person: data ? { name: data.name, phone: data.phone } : null,
+    emailHint: maskEmail(visitor.email),
+    person: data && {
+      name: data.name,
+      phoneHint: `••• ${data.phone.replaceAll(/\D/g, '').slice(-4)}`,
+    },
+    googleName: visitor.googleName,
+    remembered: visitor.remembered,
     needsConsent: !consented,
+    canBook: {
+      public: ahead < project.maxFuturePublic,
+      private: ahead < project.maxFuturePrivate,
+    },
     appointments: await Promise.all(
       bookings.map((booking) =>
         toAppointment(
@@ -311,6 +234,22 @@ publicRoutes.get('/me', async (c) => {
   }
   return c.json(answer)
 })
+
+function openContact(c: Ctx, contact: Contact) {
+  return c
+    .get('s')
+    .vault.open<{ name: string; phone: string }>(
+      'contact',
+      `contact:${contact.id}`,
+      contact.data_enc,
+    )
+}
+
+/** Enough to know which of their addresses it is, and useless to anybody else. */
+function maskEmail(address: string): string {
+  const [local = '', domain = ''] = address.split('@')
+  return `${local.slice(0, local.length > 3 ? 2 : 1)}•••@${domain}`
+}
 
 const manageBody = z.object({ token })
 
