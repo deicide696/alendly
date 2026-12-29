@@ -3,19 +3,27 @@ import type { MyAppointment, PublicEventType } from '../../shared/api.ts'
 import { formatDay, formatTime, formatZone } from '../../shared/format.ts'
 import { locale, myTimeZone } from '../project.ts'
 
+/** Before this, the way in is there but it is not what the person came for. */
+const SOON = 60 * 60_000
+export const joinKind = (startsAt: number) =>
+  startsAt - Date.now() < SOON ? 'primary' : 'secondary'
+
 export function Summary({
   eventType,
   startsAt,
   timeZone,
   canceled,
+  label,
 }: {
   eventType: PublicEventType
   startsAt: number
   timeZone: string
   canceled?: boolean
+  label?: string
 }) {
   return (
     <div class={`summary ${canceled ? 'canceled' : ''}`}>
+      {label && <p class="facts">{label}</p>}
       <p class="when">
         {formatDay(startsAt, timeZone, locale)}
         <br />
@@ -48,7 +56,7 @@ export function AppointmentCard({
       />
       <p class="actions">
         {meetUrl && endsAt > Date.now() && (
-          <a class="button primary" href={meetUrl} target="_blank" rel="noreferrer">
+          <a class={`button ${joinKind(startsAt)}`} href={meetUrl} target="_blank" rel="noreferrer">
             Entrar a la videollamada
           </a>
         )}

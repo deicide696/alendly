@@ -71,6 +71,8 @@ export interface MyAppointment {
   meetUrl: string | null
   /** False when it is too late to change it online. */
   canChange: boolean
+  /** Where this person books again: the door this one came through. */
+  bookAgain: string
 }
 
 /** Who is visiting. Their address and phone never come back whole, not even to them. */

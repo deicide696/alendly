@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import type { BookingAnswer, PublicEventType, SlotsAnswer } from '../../shared/api.ts'
 import { call } from '../api.ts'
 import { dropPersonFromGoogle, personFromGoogle } from '../google.ts'
-import { myTimeZone, project, whatsappUrl } from '../project.ts'
+import { myTimeZone, project, whatsappUrl, whatsappWords } from '../project.ts'
 import { Back, Button, Loading, LoadFailed, Notice, Title, useLoad } from '../ui/controls.tsx'
 import { GoogleButton, googleWorksHere } from '../ui/GoogleButton.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
@@ -15,16 +15,27 @@ import { AppointmentList } from './MyAppointments.tsx'
 import { RememberMe } from './ThisDevice.tsx'
 import type { Visitor } from './visitor.ts'
 
+interface Result {
+  answer: BookingAnswer
+  email: string
+  eventType: PublicEventType
+  startsAt: number
+  timeZone: string
+}
+
 /** What kind of appointment, when, and who comes. The same three steps for both doors. */
 export function BookingFlow({
   title,
   intro,
+  portrait,
   after,
   privateToken,
   visitor,
 }: {
   title: string
   intro: ComponentChildren
+  /** Who the person is going to meet. */
+  portrait?: string | undefined
   after?: ComponentChildren
   privateToken?: string
   visitor: Visitor
@@ -32,7 +43,7 @@ export function BookingFlow({
   const [search, go] = useSearch()
   const [timeZone, setTimeZone] = useState(myTimeZone)
   const [form, setForm] = useState(() => ({ ...emptyForm, ...personFromGoogle() }))
-  const [result, setResult] = useState<{ answer: BookingAnswer; email: string } | null>(null)
+  const [result, setResult] = useState<Result | null>(null)
   const { me } = visitor
   const types = useLoad(
     (signal) =>
@@ -94,8 +105,20 @@ export function BookingFlow({
   if (!eventType) {
     return (
       <section class="card narrow">
-        <Title>{title}</Title>
-        {intro}
+        {portrait ? (
+          <div class="hello">
+            <img src={`/brand/${portrait}`} alt="" width="72" height="72" />
+            <div>
+              <Title>{title}</Title>
+              {intro}
+            </div>
+          </div>
+        ) : (
+          <>
+            <Title>{title}</Title>
+            {intro}
+          </>
+        )}
         <ul class="types">
           {eventTypes.map((type) => (
             <li key={type.slug}>
@@ -126,7 +149,7 @@ export function BookingFlow({
   if (!startsAt) {
     return (
       <section class="card">
-        <Back onClick={() => go({ tipo: null })} />
+        <Back step={2} onClick={() => go({ tipo: null })} />
         <Title key="when">Elige el día y la hora</Title>
         <p class="facts">
           {eventType.name} · {eventType.durationMin} minutos
@@ -153,7 +176,7 @@ export function BookingFlow({
   const chooseAgain = () => go({ hora: null }, { replace: true })
   return (
     <section class="card narrow">
-      <Back onClick={() => go({ hora: null })} />
+      <Back step={3} onClick={() => go({ hora: null })} />
       <Title key={me ? 'known' : 'who'}>{me?.person ? 'Confirma tus datos' : 'Tus datos'}</Title>
       <Summary eventType={eventType} startsAt={startsAt} timeZone={timeZone} />
       {!me && <Shortcuts onEnter={() => go({ entrar: '1' })} />}
@@ -167,7 +190,7 @@ export function BookingFlow({
         onForm={setForm}
         onChooseAgain={chooseAgain}
         onDone={(answer) => {
-          setResult({ answer, email: form.email })
+          setResult({ answer, email: form.email, eventType, startsAt, timeZone })
           dropPersonFromGoogle()
           go({ listo: '1' }, { replace: true })
         }}
@@ -195,22 +218,38 @@ function Done({
   agenda,
   remembered,
 }: {
-  result: { answer: BookingAnswer; email: string } | null
+  result: Result | null
   /** Where their appointments are. */
   agenda: string
   remembered: boolean
 }) {
   const [later, setLater] = useState(false)
-  const { afterBooking } = project.settings.texts
+  const { texts, whatNext } = project.settings
   const whatsapp = whatsappUrl()
+  const next = result && whatNext[result.eventType.slug]
+  const after = (
+    <>
+      {next && (
+        <section class="next">
+          <h2>{next.title}</h2>
+          <ol>
+            {next.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {texts.afterBooking && <p>{texts.afterBooking}</p>}
+    </>
+  )
   if (result?.answer.outcome === 'booked') {
     return (
       <section class="card narrow">
         <Title>Tu cita está confirmada</Title>
         <AppointmentCard appointment={result.answer.appointment} />
-        <p>También te enviamos un correo con el enlace de la videollamada.</p>
-        {afterBooking && <p>{afterBooking}</p>}
+        <p>También te llega un correo con el enlace de la videollamada.</p>
         {!remembered && !later && <RememberMe onNo={() => setLater(true)} />}
+        {after}
         <p class="actions">
           <a class="button secondary" href={agenda}>
             Ver mis citas
@@ -219,32 +258,28 @@ function Done({
       </section>
     )
   }
+  // It says what the person chose and never what happened with it: the mailbox may not be theirs.
   return (
     <section class="card narrow">
       <Title>Revisa tu correo</Title>
       <p>
-        {result ? (
-          <>
-            Enviamos la respuesta a <strong>{result.email}</strong>:
-          </>
-        ) : (
-          'Enviamos la respuesta a tu correo:'
-        )}{' '}
-        ahí está tu cita, el enlace de la videollamada y cómo moverla o cancelarla.
+        La respuesta va en camino a {result ? <strong>{result.email}</strong> : 'tu correo'}. Ahí
+        está tu cita, con el enlace de la videollamada y cómo cambiarla.
       </p>
-      {afterBooking && <p>{afterBooking}</p>}
-      <p>
-        ¿No llega en unos minutos? Busca en correo no deseado
-        {whatsapp ? (
+      {result && <Summary {...result} label="Elegiste" />}
+      {after}
+      <p class="facts">
+        ¿No llega en unos minutos? Mira en correo no deseado.
+        {whatsapp && (
           <>
             {' '}
-            o{' '}
+            Si escribiste mal tu correo,{' '}
             <a href={whatsapp} target="_blank" rel="noreferrer">
-              escríbenos por WhatsApp
+              {whatsappWords}
             </a>
+            .
           </>
-        ) : null}
-        .
+        )}
       </p>
     </section>
   )

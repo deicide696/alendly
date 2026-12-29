@@ -22,11 +22,19 @@
     },
     "support": {
       "whatsapp": "573000000000",
-      "whatsappMessage": "Hola, tengo una duda sobre mi cita."
+      "whatsappMessage": "Hola, tengo una duda sobre mi cita.",
+      "whatsappLabel": "Escríbeme por WhatsApp"
+    },
+    "whatNext": {
+      "primera-cita": {
+        "intro": "Gracias por reservar. Nos vemos por videollamada, en este horario:",
+        "title": "Así será la cita",
+        "steps": ["Me cuentas qué necesitas.", "Te explico cómo trabajo y resolvemos tus dudas."]
+      }
     },
     "emergency": {
       "text": "Esta agenda no atiende emergencias. Si estás en peligro, llama a la línea de tu ciudad.",
-      "phone": "123"
+      "phones": ["123"]
     },
     "privacy": {
       "policyUrl": "https://example.com/privacidad",
@@ -37,7 +45,8 @@
     },
     "mail": {
       "from": "agenda@example.com",
-      "reminders": [1440]
+      "reminders": [2880, 120],
+      "signature": { "farewell": "Nos vemos pronto,", "name": "Laura" }
     }
   },
   "forbiddenWords": ["asesor"],

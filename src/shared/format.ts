@@ -18,10 +18,10 @@ export function formatTime(at: number, timeZone: string, locale: string): string
     .replaceAll(/\s/g, '\u00a0')
 }
 
-/** "hora de Bogotá", from the city of the zone and its own name where the browser has it. */
+/** "hora de Colombia", as people say it: nobody asks for the standard one. */
 export function formatZone(at: number, timeZone: string, locale: string): string {
   const name = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'longGeneric' })
     .formatToParts(at)
     .find((part) => part.type === 'timeZoneName')?.value
-  return name ?? timeZone
+  return name?.replace('hora estándar', 'hora') ?? timeZone
 }

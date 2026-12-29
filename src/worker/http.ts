@@ -5,6 +5,7 @@ import { mailbox } from './crypto.ts'
 import { hostById, type EventType, type Host } from './db/agenda.ts'
 import { withinLimit } from './db/people.ts'
 import { findProject, type Project } from './db/projects.ts'
+import { privateLinkId } from './doors.ts'
 import type { Env } from './env.ts'
 import { ApiError, logError } from './errors.ts'
 import { runJobs } from './jobs.ts'
@@ -108,10 +109,6 @@ export async function doorOf(c: Ctx, privateToken: string | undefined): Promise<
   const id = await c.get('s').vault.readLink('private-link', privateToken)
   if (id !== privateLinkId(project)) throw new ApiError(403, 'link_expired')
   return 'private'
-}
-
-export function privateLinkId(project: Project): string {
-  return `${project.id}:${project.privateLinkVersion}`
 }
 
 export function opensThrough(eventType: EventType, door: Door): boolean {

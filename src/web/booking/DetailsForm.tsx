@@ -4,6 +4,7 @@ import { call, LONG_WAIT } from '../api.ts'
 import { project } from '../project.ts'
 import { Button, Check, Field, Notice, useAction } from '../ui/controls.tsx'
 import { useTurnstile } from '../ui/turnstile.tsx'
+import { meantEmail } from './typo.ts'
 import type { Visitor } from './visitor.ts'
 
 export const emptyForm = {
@@ -48,6 +49,7 @@ export function DetailsForm({
   const { privacy } = project.settings
   const set = (changes: Partial<typeof emptyForm>) => onForm({ ...form, ...changes })
   const { busy, error, run } = useAction()
+  const meant = meantEmail(form.email)
   const turnstile = useTurnstile()
 
   const { me } = visitor
@@ -141,18 +143,30 @@ export function DetailsForm({
             required
           />
           {!me && (
-            <Field
-              label="Correo"
-              hint="Ahí llegan la confirmación y el enlace de la videollamada."
-              type="email"
-              value={form.email}
-              onValue={(email) => set({ email })}
-              autoComplete="email"
-              required
-            />
+            <div class="field">
+              <Field
+                label="Correo"
+                hint="Ahí llegan la confirmación y el enlace de la videollamada."
+                type="email"
+                value={form.email}
+                onValue={(email) => set({ email })}
+                autoComplete="email"
+                required
+              />
+              {meant && (
+                <p class="hint" role="status">
+                  ¿Querías escribir{' '}
+                  <Button kind="link" onClick={() => set({ email: meant })}>
+                    {meant}
+                  </Button>
+                  ?
+                </p>
+              )}
+            </div>
           )}
           <Field
             label="Celular"
+            hint="Solo para escribirte sobre tu cita."
             type="tel"
             value={form.phone}
             onValue={(phone) => set({ phone })}
@@ -204,16 +218,17 @@ export function DetailsForm({
       )}
 
       {asksConsent && (
-        <>
-          <Check checked={form.consent} onValue={(consent) => set({ consent })} required>
-            {privacy.consentText}
-          </Check>
-          <p class="hint indent">
+        <section class="consent" aria-label="Autorización de datos">
+          <p>{privacy.consentText}</p>
+          <p>
             <a href={privacy.policyUrl} target="_blank" rel="noreferrer">
               Leer la política de privacidad
             </a>
           </p>
-        </>
+          <Check checked={form.consent} onValue={(consent) => set({ consent })} required>
+            Autorizo el uso de mis datos
+          </Check>
+        </section>
       )}
 
       {turnstile.widget}

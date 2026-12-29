@@ -12,20 +12,20 @@ test('una persona nueva reserva, mueve y cancela @computador', async ({ page }, 
   const { time, link } = await bookAsNew(page, email)
 
   await page.goto(link)
-  await expect(page.getByText(time)).toBeVisible()
+  await expect(page.locator('.when')).toContainText(time)
   await expect(page.getByRole('link', { name: 'Entrar a la videollamada' })).toHaveAttribute(
     'href',
     /^https:\/\/meet\.google\.com\//,
   )
 
-  await page.getByRole('button', { name: 'Mover', exact: true }).click()
+  await page.getByRole('button', { name: 'Cambiar la hora' }).click()
   const newTime = await pickTime(page, 3)
   expect(newTime).not.toBe(time)
   await nextMail(email, /cambió/, () => page.getByRole('button', { name: 'Mover la cita' }).click())
-  await expect(page.getByText('Movimos tu cita.')).toBeVisible()
+  await expect(page.getByText('Tu cita tiene nueva hora.')).toBeVisible()
   await expect(page.locator('.when')).toContainText(newTime)
 
-  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await page.getByRole('button', { name: 'Cancelar la cita' }).click()
   await nextMail(email, /^Cita cancelada/, () =>
     page.getByRole('button', { name: 'Sí, cancelar' }).click(),
   )

@@ -149,6 +149,7 @@ function brandCss({ settings }: Project): string {
     `--background:${colors.background}`,
     `--surface:${colors.surface}`,
     `--text:${colors.text}`,
+    `--accent:${colors.accent ?? colors.primary}`,
     ...(fonts.heading ? [`--font-heading:"${fonts.heading.family}",var(--font-system)`] : []),
     ...(fonts.body ? [`--font-body:"${fonts.body.family}",var(--font-system)`] : []),
   ]

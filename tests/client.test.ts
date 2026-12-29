@@ -184,6 +184,27 @@ describe('coming back', () => {
     expect((await w.api('/api/bookings', inPrivate, { headers })).status).toBe(401)
   })
 
+  test('whoever came through it books again through it, and never learns the new one', async () => {
+    const door = await privateToken()
+    const headers = await signInClient(w, EMAIL)
+    const { body } = await w.api(
+      '/api/bookings',
+      bookingBody({
+        eventType: 'seguimiento',
+        privateToken: door,
+        person: { name: 'Marta Prueba', phone: '3000000001' },
+      }),
+      { headers },
+    )
+    expect(body.appointment.bookAgain).toBe(`/privado#${door}`)
+    await w.api('/api/panel/private-link', {}, { headers: await signInHost(w) })
+    expect(await privateToken()).not.toBe(door)
+    await w.api('/api/manage/cancel', { token: body.appointment.token })
+    const mail = w.fake.mails.findLast((m) => m.to === EMAIL)!
+    expect(mail.subject).toMatch(/^Cita cancelada/)
+    expect(mail.text).toContain(`/privado#${door}`)
+  })
+
   test('a new private link closes the old one', async () => {
     const door = await privateToken()
     const headers = await signInHost(w)
@@ -218,7 +239,8 @@ describe('coming back', () => {
 
 describe('the address in the e-mails', () => {
   const link = () => w.fake.mails.at(-1)!.text.match(/https?:\S+\/cita#/)![0]
-  const remind = () => w.pass(friday('10:00') - DAY - w.clock.now)
+  // Two days before, when the appointment can still be changed.
+  const remind = () => w.pass(friday('10:00') - 2 * DAY - w.clock.now)
 
   test('is the one of the project, also when nobody is visiting', async () => {
     w.env.PUBLIC_ORIGIN = ''
@@ -240,15 +262,20 @@ describe('the address in the e-mails', () => {
 describe('the reminder', () => {
   const reminders = () => w.fake.mails.filter((m) => m.subject.startsWith('Recordatorio'))
 
-  test('leaves 24 hours before, once', async () => {
+  test('leaves twice: with time to change the appointment, and shortly before', async () => {
     await bookAsNew(w)
-    await w.pass(friday('10:00') - DAY - w.clock.now - MIN)
+    await w.pass(friday('10:00') - 2 * DAY - w.clock.now - MIN)
     expect(reminders()).toHaveLength(0)
     await w.pass(MIN)
     expect(reminders()).toHaveLength(1)
-    expect(reminders()[0]!.text).toContain('meet.google.com')
+    expect(reminders()[0]!.text).toContain('/cita#')
+    await w.pass(2 * DAY - 120 * MIN)
+    expect(reminders()).toHaveLength(2)
+    expect(reminders()[1]!.text).toContain('meet.google.com')
+    // By now it is too late to change it online: the link would only say so.
+    expect(reminders()[1]!.text).not.toContain('/cita#')
     await w.pass(DAY)
-    expect(reminders()).toHaveLength(1)
+    expect(reminders()).toHaveLength(2)
   })
 
   test('follows a move and dies with a cancellation', async () => {

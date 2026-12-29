@@ -32,6 +32,22 @@ const WEEKDAYS = Array.from({ length: 7 }, (_, i) => {
   return { short: name('short').replace('.', '').slice(0, 2), long: name('long') }
 })
 
+/** The times of a day by its parts, which is how people remember when they are free. */
+function parts(times: number[], timeZone: string) {
+  const hour = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' })
+  const of = (at: number) => Number(hour.format(at))
+  return [
+    { name: 'Mañana', times: times.filter((at) => of(at) < 12) },
+    { name: 'Tarde', times: times.filter((at) => of(at) >= 12 && of(at) < 18) },
+    { name: 'Noche', times: times.filter((at) => of(at) >= 18) },
+  ].filter((part) => part.times.length > 0)
+}
+
+const monthName = ({ year, month }: Month, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'long', ...options })
+    .format(Date.UTC(year, month - 1, 1))
+    .replace(' de ', ' ')
+
 /** A month, the days that have room and the times of the chosen day. */
 export function SlotPicker({
   load,
@@ -97,11 +113,7 @@ export function SlotPicker({
           >
             ‹
           </button>
-          <h2 aria-live="polite">
-            {new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'long', year: 'numeric' })
-              .format(Date.UTC(month.year, month.month - 1, 1))
-              .replace(' de ', ' ')}
-          </h2>
+          <h2 aria-live="polite">{monthName(month, { year: 'numeric' })}</h2>
           <button
             type="button"
             class="arrow"
@@ -118,7 +130,7 @@ export function SlotPicker({
               {weekday.short}
             </abbr>
           ))}
-          {cells(month).map((cell, i) =>
+          {cells(month, dayOf(now, timeZone)).map((cell, i) =>
             cell ? (
               <button
                 type="button"
@@ -135,6 +147,11 @@ export function SlotPicker({
             ),
           )}
         </div>
+        {key < keyOf(last) && (
+          <button type="button" class="button link" onClick={() => setMonth(plus(month, 1))}>
+            Ver {monthName(plus(month, 1), {})} ›
+          </button>
+        )}
       </div>
       <div class="times">
         {!days && <Loading text="Buscando horarios…" />}
@@ -142,15 +159,20 @@ export function SlotPicker({
         {days && day && (
           <>
             <h2>{formatDay(noon(day), 'UTC', locale)}</h2>
-            <ul>
-              {days[day]!.map((at) => (
-                <li key={at}>
-                  <button type="button" class="time" onClick={() => onPick(at)}>
-                    {formatTime(at, timeZone, locale)}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {parts(days[day]!, timeZone).map((part) => (
+              <div key={part.name}>
+                <h3>{part.name}</h3>
+                <ul>
+                  {part.times.map((at) => (
+                    <li key={at}>
+                      <button type="button" class="time" onClick={() => onPick(at)}>
+                        {formatTime(at, timeZone, locale)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </>
         )}
         {onTimeZone && <TimeZone value={timeZone} onChange={onTimeZone} />}
@@ -159,18 +181,26 @@ export function SlotPicker({
   )
 }
 
-/** The days of a month from Monday to Sunday, with the blanks before the first. */
-function cells({ year, month }: Month): (string | null)[] {
+/**
+ * The days of a month from Monday to Sunday, with the blanks before the first. The weeks that are
+ * over stay out: at the end of a month they would be all there is to see.
+ */
+function cells({ year, month }: Month, today: string): (string | null)[] {
   const start = new Date(Date.UTC(year, month - 1, 1))
   const blanks = (start.getUTCDay() + 6) % 7
   const length = new Date(Date.UTC(year, month, 0)).getUTCDate()
-  return [
+  const all = [
     ...Array.from({ length: blanks }, () => null),
     ...Array.from(
       { length },
       (_, i) => `${keyOf({ year, month })}-${String(i + 1).padStart(2, '0')}`,
     ),
   ]
+  const over = all.findIndex((_, i) => {
+    const sunday = all.slice(0, i + 7).at(-1)
+    return i % 7 === 0 && sunday! >= today
+  })
+  return all.slice(Math.max(over, 0))
 }
 
 function TimeZone({ value, onChange }: { value: string; onChange: (zone: string) => void }) {

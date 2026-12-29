@@ -10,6 +10,7 @@ export function PublicPage() {
   return (
     <BookingFlow
       title={me?.person ? `Hola, ${me.person.name.split(' ')[0]}` : 'Reserva tu cita'}
+      portrait={project.settings.brand.portrait}
       intro={
         <>
           <p>{project.settings.texts.welcome}</p>

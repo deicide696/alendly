@@ -53,10 +53,10 @@ export function SignIn({
           <p>
             {to.includes('@') ? (
               <>
-                Enviamos un código de {CODE_DIGITS} números a <strong>{to}</strong>.
+                Va en camino un código de {CODE_DIGITS} números a <strong>{to}</strong>.
               </>
             ) : (
-              `Si ya reservaste con ese celular, enviamos un código de ${CODE_DIGITS} números al correo que diste ese día.`
+              `Si ya reservaste con ese celular, va en camino un código de ${CODE_DIGITS} números al correo que diste ese día.`
             )}{' '}
             Puede tardar un minuto.
           </p>

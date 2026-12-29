@@ -40,6 +40,18 @@ test('says what to correct and where', () => {
   expect(wrong((c) => (c.settings.brand.discreetName = 'Asesoría Laura'))).toContain(
     'forbiddenWords',
   )
+  expect(
+    wrong((c) => (c.settings.mail.texts = { booked: { title: 'Tu cita de asesoría' } })),
+  ).toContain('settings.mail.texts.booked')
+  expect(wrong((c) => (c.settings.mail.texts = { booked: { title: 'Hola, {name}' } }))).toContain(
+    '{nombre}',
+  )
+  expect(
+    wrong((c) => (c.settings.mail.texts = { booked: { title: 'Ya tienes tu primera cita' } })),
+  ).toContain('que es un tipo de cita')
+  expect(
+    wrong((c) => (c.settings.whatNext = { otra: { title: 'Lo que sigue', steps: ['Uno'] } })),
+  ).toContain('no hay un tipo de cita')
   expect(wrong((c) => (c.settings.brand.logo = 'otro.svg'))).toContain('otro.svg')
   expect(wrong((c) => (c.settings.brand.logo = 'logo.exe'))).toContain('solo se admiten')
   expect(wrong((c) => (c.initial.host.timeZone = 'Bogota'))).toContain('zona horaria')

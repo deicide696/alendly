@@ -41,6 +41,7 @@ function input(overrides: Partial<NewBooking> = {}): NewBooking {
     contact: { id: person, emailFp: person, phoneFp: person, dataEnc: 'x', update: false },
     detailsEnc: 'x',
     clientTimeZone: 'America/Bogota',
+    privateLinkVersion: null,
     idempotencyKey: crypto.randomUUID(),
     consent: { version: '2026-12', givenAs: 'self' },
     maxFuture: 1,

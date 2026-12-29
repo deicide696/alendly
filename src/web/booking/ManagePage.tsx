@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { MyAppointment, SlotsAnswer } from '../../shared/api.ts'
 import { formatDay, formatTime } from '../../shared/format.ts'
+import { MINUTE } from '../../shared/slots.ts'
 import { call, LONG_WAIT } from '../api.ts'
-import { locale, myTimeZone, whatsappUrl } from '../project.ts'
+import { locale, myTimeZone, whatsappLabel, whatsappUrl } from '../project.ts'
 import { Button, Loading, LoadFailed, Notice, Title, useAction, useLoad } from '../ui/controls.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
 import { useSearch } from '../url.ts'
@@ -58,7 +59,7 @@ export function ManagePage() {
           <Button
             kind="danger"
             busy={busy}
-            onClick={() => void change('/manage/cancel', {}, 'Cancelamos tu cita.')}
+            onClick={() => void change('/manage/cancel', {}, 'Tu cita quedó cancelada.')}
           >
             Sí, cancelar
           </Button>
@@ -81,7 +82,7 @@ export function ManagePage() {
           <Button
             kind="primary"
             busy={busy}
-            onClick={() => void change('/manage/move', { startsAt }, 'Movimos tu cita.')}
+            onClick={() => void change('/manage/move', { startsAt }, 'Tu cita tiene nueva hora.')}
           >
             Mover la cita
           </Button>
@@ -120,23 +121,32 @@ export function ManagePage() {
   const confirmed = appointment.status === 'confirmed'
   const over = appointment.endsAt <= Date.now()
   const whatsapp = whatsappUrl()
+  const changeUntil = appointment.startsAt - appointment.eventType.changeNoticeMin * MINUTE
   return (
     <section class="card narrow">
       <Title key="see">{confirmed ? 'Tu cita' : 'Esta cita está cancelada'}</Title>
-      {changed && <Notice kind="success">{changed.text} Te enviamos un correo.</Notice>}
+      {changed && <Notice kind="success">{changed.text} También te llega un correo.</Notice>}
       <AppointmentCard appointment={appointment}>
         {appointment.canChange && (
           <>
-            <Button onClick={() => go({ paso: 'mover' })}>Mover</Button>
-            <Button onClick={() => go({ paso: 'cancelar' })}>Cancelar</Button>
+            <Button onClick={() => go({ paso: 'mover' })}>Cambiar la hora</Button>
+            <Button kind="link" onClick={() => go({ paso: 'cancelar' })}>
+              Cancelar la cita
+            </Button>
           </>
         )}
         {(!confirmed || over) && (
-          <a class="button primary" href="/">
+          <a class="button primary" href={appointment.bookAgain}>
             Reservar otra cita
           </a>
         )}
       </AppointmentCard>
+      {appointment.canChange && (
+        <p class="facts">
+          Puedes cambiarla o cancelarla hasta el {formatDay(changeUntil, myTimeZone, locale)},{' '}
+          {formatTime(changeUntil, myTimeZone, locale)}
+        </p>
+      )}
       {confirmed && over && <p>Esta cita ya pasó.</p>}
       {confirmed && !over && !appointment.canChange && (
         <p>
@@ -145,7 +155,7 @@ export function ManagePage() {
             <>
               {' '}
               <a href={whatsapp} target="_blank" rel="noreferrer">
-                Escríbenos por WhatsApp
+                {whatsappLabel}
               </a>
             </>
           )}

@@ -5,6 +5,7 @@ import { call } from '../api.ts'
 import { locale } from '../project.ts'
 import { Button, Loading, LoadFailed, Notice, Title, useAction, useLoad } from '../ui/controls.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
+import { joinKind } from '../booking/AppointmentCard.tsx'
 import type { PanelProps } from './Panel.tsx'
 
 const CANCELED_BY = {
@@ -129,12 +130,19 @@ function Appointment({
           {!canceled && !past && (
             <>
               {a.meetUrl && (
-                <a class="button primary" href={a.meetUrl} target="_blank" rel="noreferrer">
-                  Entrar a la videollamada
+                <a
+                  class={`button ${joinKind(a.startsAt)}`}
+                  href={a.meetUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Videollamada
                 </a>
               )}
               <Button onClick={() => setStep('move')}>Mover</Button>
-              <Button onClick={() => setStep('cancel')}>Cancelar</Button>
+              <Button kind="link" onClick={() => setStep('cancel')}>
+                Cancelar
+              </Button>
             </>
           )}
           {a.contactId && (past || canceled) && (
