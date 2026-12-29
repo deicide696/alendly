@@ -4,38 +4,39 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 
 ## Módulos
 
-| Carpeta                | Qué hace                                                                                                                                              |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/shared`           | Lo que usan el navegador y el Worker: el formato de la configuración (`config.ts`), el cálculo de cupos (`slots.ts`) y los tipos de la API (`api.ts`) |
-| `src/worker/routes`    | Rutas públicas, de mis citas, del panel y de la conexión con Google                                                                                   |
-| `src/worker/db`        | Todas las consultas a la base. Reservar, mover y cancelar son una sola transacción cada una                                                           |
-| `src/worker/google`    | Conexión OAuth, horas ocupadas y eventos con Meet, sin librerías de Google                                                                            |
-| `src/worker/mail`      | Textos de los correos y envío por Resend                                                                                                              |
-| `src/worker/jobs.ts`   | La cola: lo que falta por hacer en Google y en el correo, con reintentos                                                                              |
-| `src/worker/crypto.ts` | Cifrado, huellas de correo, códigos y enlaces firmados                                                                                                |
-| `src/web`              | Página de reserva, mis citas y panel, en Preact                                                                                                       |
-| `src/dev`              | Google y Resend simulados, y un Postgres local, para trabajar y probar sin cuentas                                                                    |
-| `scripts`              | `dev.ts`, `migrate.ts`, `apply-config.ts`, `backup.ts` y `new-secrets.ts`                                                                             |
-| `tests`, `e2e`         | Pruebas contra un Postgres de verdad, y recorridos en un navegador                                                                                    |
-| `config/ejemplo`       | Un profesional ficticio                                                                                                                               |
-| `migrations`           | El esquema de la base                                                                                                                                 |
+| Carpeta                 | Qué hace                                                                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared`            | Lo que usan el navegador y el Worker: el formato de la configuración (`config.ts`), el cálculo de cupos (`slots.ts`) y los tipos de la API (`api.ts`) |
+| `src/worker/routes`     | Rutas públicas, de mis citas, de la entrada (`access.ts`), del panel y de la conexión con Google Calendar                                             |
+| `src/worker/visitor.ts` | La sesión de quien reserva, en una cookie, y cuándo se acaba                                                                                          |
+| `src/worker/db`         | Todas las consultas a la base. Reservar, mover y cancelar son una sola transacción cada una                                                           |
+| `src/worker/google`     | Conexión OAuth, horas ocupadas y eventos con Meet, sin librerías de Google                                                                            |
+| `src/worker/mail`       | Textos de los correos y envío por Resend                                                                                                              |
+| `src/worker/jobs.ts`    | La cola: lo que falta por hacer en Google y en el correo, con reintentos                                                                              |
+| `src/worker/crypto.ts`  | Cifrado, huellas de correo, códigos y enlaces firmados                                                                                                |
+| `src/web`               | Página de reserva, mis citas y panel, en Preact                                                                                                       |
+| `src/dev`               | Google y Resend simulados, y un Postgres local, para trabajar y probar sin cuentas                                                                    |
+| `scripts`               | `dev.ts`, `migrate.ts`, `apply-config.ts`, `backup.ts` y `new-secrets.ts`                                                                             |
+| `tests`, `e2e`          | Pruebas contra un Postgres de verdad, y recorridos en un navegador                                                                                    |
+| `config/ejemplo`        | Un profesional ficticio                                                                                                                               |
+| `migrations`            | El esquema de la base                                                                                                                                 |
 
 ## Tablas
 
-| Tabla                              | Qué guarda                                                              |
-| ---------------------------------- | ----------------------------------------------------------------------- |
-| `projects`                         | Un proyecto por cliente: dirección, marca, textos y límites de citas    |
-| `project_files`                    | Logo y tipografías                                                      |
-| `hosts`                            | El profesional: nombre, correo y zona horaria                           |
-| `google_connections`               | La sesión de Google, cifrada, y los calendarios que bloquean cupos      |
-| `schedule_rules`, `date_overrides` | Horario semanal y fechas con horario propio                             |
-| `event_types`, `event_type_hosts`  | Tipos de cita, sus reglas y quién los atiende                           |
-| `contacts`                         | Nombre, correo y celular, cifrados. Se buscan por una huella del correo |
-| `bookings`                         | La cita. Fecha y estado en claro; lo demás, cifrado                     |
-| `consent_texts`, `consents`        | Cada versión del texto de autorización, y quién autorizó cuál           |
-| `access_codes`                     | Códigos de un solo uso, sin guardar el código                           |
-| `jobs`                             | Tareas pendientes, solo con identificadores                             |
-| `rate_limits`                      | Intentos por dirección o por correo, bajo una huella                    |
+| Tabla                              | Qué guarda                                                                              |
+| ---------------------------------- | --------------------------------------------------------------------------------------- |
+| `projects`                         | Un proyecto por cliente: dirección, marca, textos y límites de citas                    |
+| `project_files`                    | Logo y tipografías                                                                      |
+| `hosts`                            | El profesional: nombre, correo, zona horaria y las cuentas de Google que abren su panel |
+| `google_connections`               | La sesión de Google, cifrada, y los calendarios que bloquean cupos                      |
+| `schedule_rules`, `date_overrides` | Horario semanal y fechas con horario propio                                             |
+| `event_types`, `event_type_hosts`  | Tipos de cita, sus reglas y quién los atiende                                           |
+| `contacts`                         | Nombre, correo y celular, cifrados. Se buscan por una huella del correo o del celular   |
+| `bookings`                         | La cita. Fecha y estado en claro; lo demás, cifrado                                     |
+| `consent_texts`, `consents`        | Cada versión del texto de autorización, y quién autorizó cuál                           |
+| `access_codes`                     | Códigos de un solo uso, sin guardar el código                                           |
+| `jobs`                             | Tareas pendientes, solo con identificadores                                             |
+| `rate_limits`                      | Intentos por dirección o por correo, bajo una huella                                    |
 
 ## Rutas
 
@@ -44,28 +45,40 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 | `POST /api/event-types`                            | Tipos de cita de la entrada pública, o de la privada con su enlace            |
 | `POST /api/slots`                                  | Los cupos de un mes, agrupados por el día del cliente                         |
 | `POST /api/bookings`                               | Reservar                                                                      |
-| `POST /api/access/code`, `POST /api/access/verify` | Pedir un código y cambiarlo por una sesión corta                              |
-| `GET /api/me`                                      | Mis citas                                                                     |
+| `POST /api/google/sign-in`, `/finish`              | Entrar con Google, quien reserva o el profesional                             |
+| `POST /api/access/code`, `POST /api/access/verify` | Pedir un código con el correo o el celular, y cambiarlo por una sesión        |
+| `GET /api/me`                                      | Quién es, con su correo y su celular tapados, y sus citas                     |
+| `POST /api/me/remember`, `/forget`                 | Recordar a la persona en este dispositivo, u olvidarla en este o en todos     |
 | `POST /api/manage`, `/move`, `/cancel`             | Ver, mover o cancelar una cita con el enlace del correo                       |
 | `/api/panel/*`                                     | Citas, horario, tipos de cita, enlace privado, calendarios y borrado de datos |
 | `/api/google/start`, `/api/google/callback`        | Conectar Google Calendar                                                      |
 
 Leer tipos de cita y cupos es `POST` porque la petición puede llevar el código de un enlace, y en la dirección quedaría escrito en los registros.
 
-Páginas: `/` (nuevos), `/privado#…` (quienes ya son clientes), `/citas`, `/cita#…` y `/panel`. Lo que va después de `#` no llega al servidor ni a sus registros.
+Páginas: `/` (nuevos), `/privado#…` (quienes ya son clientes), `/citas`, `/cita#…`, `/panel` y `/entrar`, donde Google devuelve a la persona. Lo que va después de `#` no llega al servidor ni a sus registros.
 
 ## Decisiones
 
 1. **Sin choques, en la base de datos.** Una restricción de exclusión de Postgres impide que un profesional tenga dos citas cruzadas, haga lo que haga el código. No depende de lo que se haya leído antes: si dos reservas llegan en el mismo instante, la segunda no entra.
 2. **Reservar es una sola transacción.** Las reservas de un proyecto se escriben una por una, con un candado que dura lo que dura la transacción. Un `INSERT … SELECT` escoge a la persona en turno, comprueba el cupo y respeta el límite de citas. La autorización y las tareas pendientes entran con ella.
 3. **La misma respuesta para todos.** Quien reserva desde la entrada pública lee siempre «Revisa tu correo». Si ese correo ya llegó a su límite de citas, no se crea otra: el cupo queda apartado dos horas, para que la página se comporte igual, y al buzón llega un aviso con la cita que ya tiene.
-4. **Los datos escritos sin comprobar no cambian un contacto.** Quedan solo en esa cita. Un contacto se actualiza únicamente después de confirmar el correo con un código.
+4. **Los datos escritos sin comprobar no cambian un contacto.** Quedan solo en esa cita. Un contacto se actualiza únicamente después de confirmar el correo, con Google o con un código.
 5. **Un solo secreto.** `ALENDLY_SECRET` da una llave distinta para cada uso (HKDF). Cada texto cifrado queda atado a su fila.
 6. **El calendario se concilia, no se ordena.** Una tarea compara la cita con el evento de Google y lo crea, lo mueve o lo borra. Repetirla no duplica nada, porque el evento lleva el identificador de la cita. Si el profesional mueve o borra el evento en Google, Alendly lo nota al ir a enviar el recordatorio.
 7. **Textos discretos.** Correos y eventos dicen «Cita con» y el nombre discreto de la marca. El tipo de cita no aparece en ninguno.
 8. **Si Google no responde, no hay cupos.** Mostrar horarios sin saber qué está ocupado sería peor. Si la conexión se corta, el profesional recibe un correo y la página ofrece los otros medios de contacto.
 9. **La configuración manda sobre la marca; el panel, sobre las reglas.** El archivo de cada cliente actualiza marca, textos y privacidad cada vez que se aplica. Horario y reglas se cargan solo la primera vez.
-10. **Los robots pagan antes de entrar.** Reservar y pedir un código pasan por Turnstile y por límites de intentos. El límite de códigos es por conexión y correo, para que nadie pueda dejar sin entrar al dueño de un buzón. El código del panel tiene 8 números y el de los clientes, 6: detrás del panel están los datos de todos.
+10. **Los robots pagan antes de entrar.** Reservar y pedir un código pasan por Turnstile y por límites de intentos. El límite de códigos es por conexión y correo, para que nadie pueda dejar sin entrar al dueño de un buzón.
 11. **Borrar es parte del diseño.** Una limpieza cada hora borra los datos de contacto cuando pasan los meses de `retentionMonths` desde la última cita. Quedan la fecha y la autorización, sin persona. El panel lo hace antes si alguien lo pide. Alendly no borra lo que ya salió de ella: los eventos del calendario y los correos enviados los borra el profesional.
 12. **Dentro del plan gratuito.** Cada petición tiene 10 ms de cómputo en Cloudflare. Por eso la configuración ya revisada se recuerda, los cupos se calculan sin preguntar la zona horaria de cada uno y la cola atiende 10 tareas a la vez.
 13. **El Worker no entra como dueño de la base.** Las tablas viven en el esquema `alendly`, que la API pública de Supabase no ve, y además tienen activada la seguridad por filas. El Worker entra por Hyperdrive con el rol `alendly_worker`, que lee y escribe filas pero no puede cambiar ni borrar tablas. Las copias entran con otro, `alendly_backup`, que solo lee. Alendly no usa las llaves ni la API de Supabase: habla Postgres, y por eso también corre sobre cualquier otro Postgres. Las pruebas usan el 17, el mismo que da Supabase.
+14. **Escribir un correo o un celular no muestra nada de nadie.** Alendly reconoce a una persona solo si demuestra que el buzón es suyo, de una de estas maneras:
+    - Con Google, cuando [Google garantiza el correo](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token): los de Gmail y los de Google Workspace. Con cualquier otro, Google solo ahorra escribir el nombre y el correo.
+    - Con un código. Si escribe su celular, el código llega al correo con el que reservó. Si nadie reservó con ese celular, no sale nada y la respuesta es la misma.
+    - Con un dispositivo que la recuerda.
+
+    Aun así, la página muestra el correo y el celular tapados. El enlace de un correo solo abre su cita: se puede reenviar, así que no deja entrar ni recordar.
+
+15. **Recordar es una decisión de la persona.** La sesión dura una hora. Con la cita ya confirmada, la página pregunta si la recuerda en ese dispositivo: son 90 días, que se renuevan con cada visita. La sesión va en una cookie cifrada que ningún código de la página puede leer. Olvidar un dispositivo borra la suya; salir de todos, o borrar los datos de la persona, deja sin valor las demás.
+16. **Al panel solo se entra con Google.** No hay contraseña ni código que robar, y la verificación en dos pasos es la que tenga la cuenta. Las cuentas habilitadas están en el archivo de configuración, no en el panel, y se revisan en cada petición. La sesión dura doce horas.
+17. **Nada de Google corre en la página.** El botón lleva a Google y Google devuelve a `/entrar`: no hay scripts de terceros. Alendly pide solo el nombre y el correo, no guarda ninguna llave de quien reserva y no recibe ningún permiso sobre su cuenta. Dentro de Instagram o Facebook, donde Google no deja entrar, el botón no aparece.

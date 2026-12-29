@@ -10,8 +10,10 @@ export function RememberMe({ onDone, onNo }: { onDone?: () => void; onNo?: () =>
   if (done) {
     return (
       <Notice kind="success">
-        Listo. La próxima vez solo confirmas tus datos. Puedes quitarlo en{' '}
-        <a href="/citas">Tus citas</a>.
+        <p>
+          Listo. La próxima vez solo confirmas tus datos. Puedes quitarlo en{' '}
+          <a href="/citas">Tus citas</a>.
+        </p>
       </Notice>
     )
   }
@@ -43,6 +45,23 @@ export function RememberMe({ onDone, onNo }: { onDone?: () => void; onNo?: () =>
         )}
       </p>
     </div>
+  )
+}
+
+/** In the public page, for whoever finds the visit of somebody else open. */
+export function NotMe({ visitor }: { visitor: Visitor }) {
+  const { error, run } = useAction()
+  const name = visitor.me?.person?.name.split(' ')[0]
+  return (
+    <>
+      {error && <Notice kind="error">{error.text}</Notice>}
+      <p>
+        {name && `¿No eres ${name}? `}
+        <Button kind="link" onClick={() => void run(() => visitor.forget())}>
+          Salir
+        </Button>
+      </p>
+    </>
   )
 }
 

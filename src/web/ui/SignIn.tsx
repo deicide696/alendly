@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks'
 import { CODE_DIGITS } from '../../shared/api.ts'
 import { call } from '../api.ts'
 import { personFromGoogle } from '../google.ts'
-import { Button, Field, Notice, Title, useAction } from './controls.tsx'
+import { Back, Button, Field, Notice, Title, useAction } from './controls.tsx'
 import { GoogleButton, googleWorksHere } from './GoogleButton.tsx'
 import { useTurnstile } from './turnstile.tsx'
 
@@ -12,10 +12,12 @@ export function SignIn({
   title,
   children,
   onDone,
+  onBack,
 }: {
   title: string
   children?: ComponentChildren
   onDone: () => void
+  onBack?: () => void
 }) {
   const [google] = useState(personFromGoogle)
   const [to, setTo] = useState(google?.email ?? '')
@@ -39,6 +41,7 @@ export function SignIn({
 
   return (
     <section class="card narrow">
+      {onBack && !asked && <Back onClick={onBack} />}
       <Title key={asked ? 'code' : 'who'}>{asked ? 'Escribe el código' : title}</Title>
       {asked ? (
         <form

@@ -623,7 +623,7 @@ summary .facts {
   .appointment .button.primary {
     flex: 1 1 100%;
   }
-  .narrow > .button.primary,
+  .narrow > .button:not(.link),
   .narrow form > .button.primary {
     justify-self: stretch;
   }

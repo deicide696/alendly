@@ -4,7 +4,7 @@ import type { BookingAnswer, PublicEventType, SlotsAnswer } from '../../shared/a
 import { call } from '../api.ts'
 import { dropPersonFromGoogle, personFromGoogle } from '../google.ts'
 import { myTimeZone, project, whatsappUrl } from '../project.ts'
-import { Button, Loading, LoadFailed, Notice, Title, useLoad } from '../ui/controls.tsx'
+import { Back, Button, Loading, LoadFailed, Notice, Title, useLoad } from '../ui/controls.tsx'
 import { GoogleButton, googleWorksHere } from '../ui/GoogleButton.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
@@ -54,7 +54,11 @@ export function BookingFlow({
   }
   if (entering && !me) {
     return (
-      <SignIn title="Qué bueno verte de nuevo" onDone={visitor.signedIn}>
+      <SignIn
+        title="Qué bueno verte de nuevo"
+        onDone={visitor.signedIn}
+        onBack={() => go({ entrar: null })}
+      >
         <p>Entra y solo confirmas tus datos: no tienes que volver a escribirlos.</p>
       </SignIn>
     )
@@ -79,7 +83,7 @@ export function BookingFlow({
         <h2>Tus próximas citas</h2>
         <AppointmentList appointments={me.appointments} />
         <p>Podrás reservar otra por esta página cuando pase tu próxima cita, o si la cancelas.</p>
-        {privateToken && after}
+        {after}
       </section>
     )
   }
@@ -167,14 +171,6 @@ export function BookingFlow({
         }}
       />
     </section>
-  )
-}
-
-function Back({ onClick }: { onClick: () => void }) {
-  return (
-    <Button kind="link" class="back" onClick={onClick}>
-      ‹ Volver
-    </Button>
   )
 }
 

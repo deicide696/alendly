@@ -11,16 +11,18 @@ Corre en un Worker de Cloudflare con una base de datos de Supabase. Para un cons
 - **Reserva en tres pasos**, pensada para el celular: tipo de cita, hora y datos.
 - **Nunca dos citas a la vez.** Lo garantiza la base de datos, no solo la página.
 - **Lee tu Google Calendar** al momento: lo que ya tienes no se ofrece.
+- **Con Google, si quiere.** Quien entra con su cuenta no escribe el nombre ni el correo.
+- **Quien vuelve solo confirma sus datos**: entra con Google, con un código a su correo o desde un dispositivo que ya la conoce.
 - **Mover y cancelar** con el enlace del correo, sin cuentas ni contraseñas.
-- **Enlace privado** para quien ya viene a citas: confirma su correo con un código y no vuelve a escribir sus datos.
-- **Panel** con citas, horario, días cerrados, tipos de cita y enlaces.
+- **Enlace privado** con las citas de quien ya es cliente.
+- **Panel** al que se entra solo con Google, con citas, horario, días cerrados, tipos de cita y enlaces.
 
 ## Privacidad
 
 Está hecha para consultas donde saber quién va ya es delicado.
 
 - Nombre, correo, celular y enlace de la videollamada se guardan cifrados, con una llave que no está en la base de datos.
-- La página responde igual si un correo ya tiene citas o no: nadie puede averiguar quién es cliente.
+- La página responde igual si un correo o un celular ya tiene citas o no: nadie puede averiguar quién es cliente.
 - Correos y eventos dicen «Cita con…» y nada más. No nombran la profesión ni el tipo de cita.
 - Cada autorización guarda la versión del texto, la fecha y quién la dio. Los datos se borran solos después de 12 meses sin citas, o de los que decidas.
 - No pregunta el motivo de la consulta y no tiene rastreadores.
@@ -34,11 +36,11 @@ pnpm install
 pnpm dev
 ```
 
-| Dirección                   | Qué es                                                                     |
-| --------------------------- | -------------------------------------------------------------------------- |
-| http://localhost:8787       | La página de reserva de una profesional ficticia                           |
-| http://localhost:8787/panel | Su panel. Entra con `profesional@example.com` y conecta el Google simulado |
-| http://localhost:8788       | Los correos que «salieron», con los códigos y los enlaces                  |
+| Dirección                   | Qué es                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------ |
+| http://localhost:8787       | La página de reserva de una profesional ficticia                               |
+| http://localhost:8787/panel | Su panel. Entra con Google como Laura Ejemplo y conecta el calendario simulado |
+| http://localhost:8788       | Los correos que «salieron», con los códigos y los enlaces                      |
 
 `pnpm dev --fresh` empieza con la base vacía. `pnpm dev otra/alendly.json` usa otra configuración.
 

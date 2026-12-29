@@ -62,6 +62,14 @@ export function Button({
   )
 }
 
+export function Back({ onClick }: { onClick: () => void }) {
+  return (
+    <Button kind="link" class="back" onClick={onClick}>
+      ‹ Volver
+    </Button>
+  )
+}
+
 interface FieldProps {
   label: string
   hint?: string
