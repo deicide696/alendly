@@ -23,10 +23,9 @@ export function useSearch() {
     const query = next.toString()
     const url = `${location.pathname}${query ? `?${query}` : ''}${location.hash}`
     if (options.replace) history.replaceState(null, '', url)
-    else {
-      history.pushState(null, '', url)
-      scrollTo(0, 0)
-    }
+    else history.pushState(null, '', url)
+    // The button that brought the person here was below: the next step begins at its title.
+    scrollTo(0, 0)
     setSearch(next)
   }
   return [search, go] as const

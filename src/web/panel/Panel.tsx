@@ -89,7 +89,10 @@ function Enter() {
     <section class="card narrow">
       <Title>Panel de {project.settings.brand.name}</Title>
       {googleWorksHere ? (
-        <GoogleButton who="host" />
+        <>
+          <p>Entra con la cuenta de Google habilitada para este panel.</p>
+          <GoogleButton who="host" />
+        </>
       ) : (
         <Notice kind="error">
           {project.google

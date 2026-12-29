@@ -47,7 +47,7 @@ test('quien vuelve entra con su celular y solo confirma sus datos', async ({ pag
   )
 
   await page.goto('/')
-  await page.getByRole('button', { name: 'Entra y solo confirma tus datos' }).click()
+  await page.getByRole('button', { name: 'Ya he reservado antes' }).click()
   await signIn(page, email, '3000000202')
   await expect(title(page, 'Hola, Marta')).toBeVisible()
   await page.getByRole('button', { name: /Primera cita/ }).click()

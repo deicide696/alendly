@@ -11,6 +11,10 @@ export function formatDay(at: number, timeZone: string, locale: string): string 
     .replace(/^(\S+), /, '$1 ')
 }
 
+export function formatWeekday(at: number, timeZone: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { timeZone, weekday: 'long' }).format(at)
+}
+
 /** With hard spaces, so "8:00 a. m." never breaks in two lines. */
 export function formatTime(at: number, timeZone: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { timeZone, hour: 'numeric', minute: '2-digit' })

@@ -10,6 +10,7 @@ import { SignIn } from '../ui/SignIn.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
 import { useSearch } from '../url.ts'
 import { AppointmentCard, Summary } from './AppointmentCard.tsx'
+import { BeenHere, UsualTime } from './BackAgain.tsx'
 import { DetailsForm, emptyForm } from './DetailsForm.tsx'
 import { AppointmentList } from './MyAppointments.tsx'
 import { RememberMe } from './ThisDevice.tsx'
@@ -48,7 +49,8 @@ export function BookingFlow({
   const types = useLoad(
     (signal) =>
       call<{ eventTypes: PublicEventType[] }>('/event-types', { privateToken }, { signal }),
-    [privateToken],
+    // Whoever comes back may see others.
+    [privateToken, me !== null],
     // The public ones came with the page.
     privateToken || !project.eventTypes ? undefined : { eventTypes: project.eventTypes },
   )
@@ -62,8 +64,7 @@ export function BookingFlow({
   }, [me])
 
   if (search.has('listo')) {
-    const agenda = privateToken ? `/privado#${privateToken}` : '/citas'
-    return <Done result={result} agenda={agenda} remembered={me?.remembered === true} />
+    return <Done result={result} remembered={me?.remembered === true} />
   }
   if (entering && !me) {
     return (
@@ -101,6 +102,7 @@ export function BookingFlow({
     )
   }
   const eventType = eventTypes.find((type) => type.slug === search.get('tipo'))
+  const usualType = eventTypes.find((type) => type.slug === me?.usual?.eventType)
 
   if (!eventType) {
     return (
@@ -119,6 +121,18 @@ export function BookingFlow({
             {intro}
           </>
         )}
+        {!me && <BeenHere onEnter={() => go({ entrar: '1' })} />}
+        {usualType && (
+          <>
+            <UsualTime
+              eventType={usualType}
+              times={me!.usual!.times}
+              timeZone={timeZone}
+              onPick={(at) => go({ tipo: usualType.slug, hora: String(at) })}
+            />
+            <h2>Otra hora</h2>
+          </>
+        )}
         <ul class="types">
           {eventTypes.map((type) => (
             <li key={type.slug}>
@@ -132,14 +146,6 @@ export function BookingFlow({
             </li>
           ))}
         </ul>
-        {!me && (
-          <p>
-            ¿Ya has reservado antes?{' '}
-            <Button kind="link" onClick={() => go({ entrar: '1' })}>
-              Entra y solo confirma tus datos
-            </Button>
-          </p>
-        )}
         {after}
       </section>
     )
@@ -205,24 +211,15 @@ function Shortcuts({ onEnter }: { onEnter: () => void }) {
     return <Notice>Trajimos tu nombre y tu correo de Google. Completa lo que falta.</Notice>
   }
   return (
-    <>
+    <div class="shortcuts">
       {googleWorksHere && <GoogleButton who="client" />}
       <Button onClick={onEnter}>Ya he reservado antes</Button>
       <p class="or">o escribe tus datos</p>
-    </>
+    </div>
   )
 }
 
-function Done({
-  result,
-  agenda,
-  remembered,
-}: {
-  result: Result | null
-  /** Where their appointments are. */
-  agenda: string
-  remembered: boolean
-}) {
+function Done({ result, remembered }: { result: Result | null; remembered: boolean }) {
   const [later, setLater] = useState(false)
   const { texts, whatNext } = project.settings
   const whatsapp = whatsappUrl()
@@ -251,7 +248,7 @@ function Done({
         {!remembered && !later && <RememberMe onNo={() => setLater(true)} />}
         {after}
         <p class="actions">
-          <a class="button secondary" href={agenda}>
+          <a class="button secondary" href="/citas">
             Ver mis citas
           </a>
         </p>

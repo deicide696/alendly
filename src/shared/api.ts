@@ -88,6 +88,8 @@ export interface MeAnswer {
   needsConsent: boolean
   /** Whether one more appointment fits, by the public page and by the private link. */
   canBook: { public: boolean; private: boolean }
+  /** Free slots on the weekday and at the hour of their last appointment. */
+  usual?: { eventType: string; times: number[] } | null
   appointments: MyAppointment[]
 }
 

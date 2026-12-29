@@ -285,6 +285,11 @@ footer {
   font-family: Roboto, var(--font-system);
   font-weight: 500;
 }
+@media (max-width: 599px) {
+  .button.google {
+    width: 100%;
+  }
+}
 .button[aria-busy='true'] {
   opacity: 0.75;
 }
@@ -425,6 +430,62 @@ input.code {
 }
 .types strong {
   font-size: 1.0625rem;
+}
+/* The way in for whoever comes back, quieter than what everybody came for */
+.been-here {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--primary);
+  text-align: left;
+  position: relative;
+  padding-right: 36px;
+}
+.been-here span {
+  font-size: 0.9375rem;
+}
+.been-here::after {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  font-size: 1.375rem;
+  line-height: 0;
+  content: '›';
+  content: '›' / '';
+}
+@media (hover: hover) {
+  .been-here:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+.shortcuts {
+  display: grid;
+  gap: 12px;
+}
+
+/* The same three dates every week, side by side */
+.usual {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--background);
+}
+.usual .facts::first-letter {
+  text-transform: uppercase;
+}
+.usual ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.usual .time {
+  padding: 0 6px;
 }
 @media (hover: hover) {
   .types button:hover {

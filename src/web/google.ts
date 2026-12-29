@@ -35,7 +35,10 @@ export async function finishSignIn(answer: { state: string; code: string }): Pro
   const { me, person } = await call<GoogleAnswer>('/google/sign-in/finish', answer, {
     wait: LONG_WAIT,
   })
-  if (me) project.me = me
+  if (me) {
+    project.me = me
+    project.eventTypes = null
+  }
   if (person) sessionStorage.setItem(PERSON, JSON.stringify(person))
 }
 

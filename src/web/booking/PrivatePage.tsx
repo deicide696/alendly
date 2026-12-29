@@ -1,8 +1,8 @@
 import { project } from '../project.ts'
-import { Notice, Title } from '../ui/controls.tsx'
+import { Title } from '../ui/controls.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
+import { NextAppointment } from './BackAgain.tsx'
 import { BookingFlow } from './BookingFlow.tsx'
-import { AppointmentList } from './MyAppointments.tsx'
 import { Leave } from './ThisDevice.tsx'
 import { useVisitor } from './visitor.ts'
 
@@ -26,23 +26,12 @@ export function PrivatePage() {
       </SignIn>
     )
   }
-  const { person, appointments } = visitor.me
+  const { person } = visitor.me
   return (
     <BookingFlow
       title={person ? `Hola, ${person.name.split(' ')[0]}` : 'Reserva tu cita'}
-      intro={
-        <>
-          {appointments.length > 0 ? (
-            <>
-              <h2>Tus próximas citas</h2>
-              <AppointmentList appointments={appointments} />
-              <h2>Reservar otra</h2>
-            </>
-          ) : (
-            <Notice>No tienes citas próximas. Elige una para reservarla.</Notice>
-          )}
-        </>
-      }
+      portrait={project.settings.brand.portrait}
+      intro={<NextAppointment me={visitor.me} />}
       after={<Leave visitor={visitor} />}
       privateToken={privateToken}
       visitor={visitor}

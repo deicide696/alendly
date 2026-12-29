@@ -18,7 +18,7 @@ export function RememberMe({ onDone, onNo }: { onDone?: () => void; onNo?: () =>
     )
   }
   return (
-    <div class="notice">
+    <div class="notice remember">
       <h2>¿Te recordamos en este dispositivo?</h2>
       <p>
         La próxima vez entras directo y solo confirmas tus datos. Hazlo solo si el dispositivo es
