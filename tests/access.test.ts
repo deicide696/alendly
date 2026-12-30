@@ -59,9 +59,7 @@ describe('a client with Google', () => {
       visit({ person, consentVersion: '2026-12' }),
     )
     expect(booked.body.outcome).toBe('booked')
-    expect(w.fake.mails.some((m) => m.to === EMAIL && m.subject.startsWith('Tu cita con'))).toBe(
-      true,
-    )
+    expect(w.fake.mails.some((m) => m.to === EMAIL && m.subject.startsWith('Tu cita: '))).toBe(true)
     expect(await me(headers)).toMatchObject({
       person: { name: 'Marta Prueba', phoneHint: '••• 0001' },
       needsConsent: false,

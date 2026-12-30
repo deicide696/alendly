@@ -105,7 +105,7 @@ describe('what the host does in Google Calendar', () => {
     await w.pass(friday('10:00') - DAY - w.clock.now)
     expect((await w.api('/api/manage', { token })).body.appointment.status).toBe('canceled')
     expect(subjects('marta@example.com').at(-1)).toMatch(/^Cita cancelada/)
-    expect(subjects('marta@example.com').some((s) => s.startsWith('Recordatorio'))).toBe(false)
+    expect(subjects('marta@example.com').some((s) => s.startsWith('Tu cita es'))).toBe(false)
   })
 
   test('a moved event moves the appointment', async () => {
@@ -114,7 +114,7 @@ describe('what the host does in Google Calendar', () => {
     event().end.dateTime = '2027-01-08T16:50:00.000Z'
     await w.pass(friday('10:00') - DAY - w.clock.now)
     expect((await w.api('/api/manage', { token })).body.appointment.startsAt).toBe(friday('11:00'))
-    expect(subjects('marta@example.com').at(-1)).toMatch(/cambió/)
+    expect(subjects('marta@example.com').at(-1)).toMatch(/^Nueva hora: /)
   })
 })
 

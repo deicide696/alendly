@@ -73,7 +73,7 @@ async function runJob(
   const origin = s.env.PUBLIC_ORIGIN || (await projectOrigin(s.db, project.id)) || requestOrigin
   // An e-mail whose links lead nowhere is worse than one that waits.
   if (!origin) throw new ServiceError('address_not_configured')
-  const text = messages(settings, origin)
+  const text = messages(settings)
 
   switch (job.kind) {
     case 'mail_code': {

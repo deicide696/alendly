@@ -17,7 +17,7 @@ const settings: ProjectSettings = {
     footer: 'Si es urgente, llama.',
   },
 }
-const text = messages(settings, 'https://agenda.example')
+const text = messages(settings)
 const appointment: Appointment = {
   startsAt: friday('10:00'),
   durationMin: 60,
@@ -30,7 +30,7 @@ const appointment: Appointment = {
 
 test('the confirmation says when, how to enter, until when it can change and what comes next', () => {
   const { subject, text: plain } = text.booked('Marta Prueba', appointment)
-  expect(subject).toBe('Tu cita con Laura Ejemplo: viernes 8 de enero, 10:00 a. m.')
+  expect(subject).toBe('Tu cita: viernes 8 de enero, 10:00 a. m.')
   expect(plain).toContain('Te espero, Marta.')
   expect(plain).toContain('10:00 a. m. a 11:00 a. m.\nHora de Colombia')
   expect(plain).toContain('hasta el jueves 7 de enero, 10:00 a. m.')

@@ -44,7 +44,7 @@ describe('the link in the e-mail', () => {
     expect(moved.body.appointment.startsAt).toBe(friday('10:30'))
     const [event] = w.fake.events.values()
     expect(event!.start.dateTime).toBe('2027-01-08T15:30:00.000Z')
-    expect(w.fake.mails.at(-2)!.subject).toMatch(/^Tu cita con Laura Ejemplo cambió/)
+    expect(w.fake.mails.at(-2)!.subject).toMatch(/^Nueva hora: /)
     expect(w.fake.mails.at(-1)).toMatchObject({ to: 'profesional@example.com' })
 
     const canceled = await w.api('/api/manage/cancel', { token })
@@ -260,7 +260,7 @@ describe('the address in the e-mails', () => {
 })
 
 describe('the reminder', () => {
-  const reminders = () => w.fake.mails.filter((m) => m.subject.startsWith('Recordatorio'))
+  const reminders = () => w.fake.mails.filter((m) => /^Tu cita (es el|se acerca)/.test(m.subject))
 
   test('leaves twice: with time to change the appointment, and shortly before', async () => {
     await bookAsNew(w)
@@ -283,7 +283,7 @@ describe('the reminder', () => {
     await w.api('/api/manage/move', { token, startsAt: friday('08:00') })
     await w.pass(friday('10:00') - DAY - w.clock.now)
     expect(reminders().map((m) => m.subject)).toEqual([
-      'Recordatorio: cita con Laura Ejemplo, viernes 8 de enero, 8:00 a. m.',
+      'Tu cita se acerca: viernes 8 de enero, 8:00 a. m.',
     ])
     const other = await bookAsNew(w, {
       startsAt: Date.parse('2027-01-12T15:00:00Z'),

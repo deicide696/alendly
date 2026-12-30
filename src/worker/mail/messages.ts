@@ -23,44 +23,44 @@ type By = 'client' | 'host'
 /** What each e-mail says when the project does not say it in its own way. */
 const TEXTS: Record<MailKind, Words> = {
   booked: {
-    subject: 'Tu cita con {quien}: {fecha}, {hora}',
+    subject: 'Tu cita: {fecha}, {hora}',
     title: 'Hola, {nombre}. Tu cita está confirmada',
     intro: '',
   },
   reminder: {
-    subject: 'Recordatorio: cita con {quien}, {fecha}, {hora}',
+    subject: 'Tu cita es el {fecha}, {hora}',
     title: 'Hola, {nombre}. Tu cita se acerca',
-    intro: 'Si ese horario ya no te queda bien, todavía puedes cambiarlo.',
+    intro: 'Si la hora ya no te queda bien, todavía puedes mover la cita.',
   },
   lastReminder: {
-    subject: 'Recordatorio: cita con {quien}, {fecha}, {hora}',
+    subject: 'Tu cita se acerca: {fecha}, {hora}',
     title: 'Hola, {nombre}. Tu cita se acerca',
     intro: '',
   },
   moved: {
-    subject: 'Tu cita con {quien} cambió: {fecha}, {hora}',
+    subject: 'Nueva hora: {fecha}, {hora}',
     title: 'Hola, {nombre}. Tu cita tiene nueva hora',
-    intro: 'La hora anterior ya no cuenta.',
+    intro: '',
   },
   movedByHost: {
-    subject: 'Tu cita con {quien} cambió: {fecha}, {hora}',
+    subject: 'Nueva hora: {fecha}, {hora}',
     title: 'Hola, {nombre}. Tuvimos que mover tu cita',
     intro: 'Esta es la nueva hora. Disculpa el cambio.',
   },
   canceled: {
     subject: 'Cita cancelada: {fecha}, {hora}',
     title: 'Hola, {nombre}. Tu cita quedó cancelada',
-    intro: 'Ya no tienes que hacer nada.',
+    intro: '',
   },
   canceledByHost: {
     subject: 'Cita cancelada: {fecha}, {hora}',
     title: 'Hola, {nombre}. Tuvimos que cancelar tu cita',
-    intro: 'Disculpa el cambio. Puedes elegir otro horario cuando quieras.',
+    intro: 'Disculpa el cambio. Puedes reservar otra hora cuando quieras.',
   },
   limit: {
-    subject: 'Ya tienes una cita con {quien}',
+    subject: 'Ya tienes una cita: {fecha}, {hora}',
     title: 'Hola, {nombre}. Ya tienes una cita próxima',
-    intro: 'No creamos otra, porque ya llegaste al máximo de citas próximas. Esta es la tuya:',
+    intro: 'Por eso no se reservó otra. Esta es la que tienes:',
   },
   code: {
     subject: '',
@@ -73,7 +73,7 @@ const TEXTS: Record<MailKind, Words> = {
  * Every text that leaves for a mailbox or a calendar. They never name the kind of appointment nor
  * the profession: somebody else may read them on a shared screen.
  */
-export function messages(settings: ProjectSettings, origin = '') {
+export function messages(settings: ProjectSettings) {
   const { locale } = settings
   const who = settings.brand.discreetName
   const day = (at: number, a: Appointment) => formatDay(at, a.timeZone, locale)
@@ -126,13 +126,13 @@ export function messages(settings: ProjectSettings, origin = '') {
             {
               text: 'El enlace de la videollamada aparece en la página de tu cita.',
             },
-            { button: 'Ver mi cita', url: a.manageUrl },
+            { button: 'Ver tu cita', url: a.manageUrl },
           ]
         : []),
     ...(a.manageUrl && a.changeUntil
       ? [
           {
-            heading: '¿Necesitas cambiarla?',
+            heading: '¿Necesitas moverla?',
             text: `Puedes moverla o cancelarla hasta el ${ended(moment(a.changeUntil, a))}`,
           },
           { link: 'Mover o cancelar la cita', url: a.manageUrl },
@@ -149,22 +149,27 @@ export function messages(settings: ProjectSettings, origin = '') {
     ]
   }
 
-  const toClient = (words: Words, preview: string, blocks: Block[]) =>
-    render(settings, origin, {
+  /** What the list of messages shows after the subject, when it is true. */
+  const link = (a: Appointment) => (a.meetUrl ? 'Aquí está el enlace de la videollamada.' : '')
+
+  const toClient = (words: Words, preview: string, blocks: Block[], note = '') =>
+    render(settings, {
       subject: words.subject,
       preview,
       title: words.title,
       blocks: [...(words.intro ? [{ text: words.intro }] : []), ...blocks],
+      note,
       signed: true,
     })
   const toHost = (subject: string, title: string, blocks: Block[]) =>
-    render(settings, origin, { subject, preview: '', title, blocks, signed: false })
+    render(settings, { subject, preview: '', title, blocks, signed: false })
 
   return {
     /** The calendar event, which the guest reads too. */
     event: {
       summary: `Cita con ${who}`,
-      description: 'Para mover o cancelar la cita, usa el enlace del correo de confirmación.',
+      description:
+        'Para mover o cancelar, usa el enlace del correo de confirmación. Responder «No» aquí no cancela la cita.',
     },
 
     booked: (name: string, a: Appointment) => {
@@ -178,90 +183,79 @@ export function messages(settings: ProjectSettings, origin = '') {
             hora: time(a.startsAt, a),
           })
         : words.intro
-      return toClient({ ...words, intro }, 'Aquí tienes el enlace para entrar y lo que sigue.', [
-        ...details(a),
-        ...(next ? [{ heading: next.title, steps: next.steps }] : []),
-        ...doubts(),
-        {
-          small:
-            a.manageUrl && a.changeUntil
-              ? '¿No reservaste esta cita? Cancélala con el enlace de arriba.'
-              : '¿No reservaste esta cita? Responde este correo.',
-        },
-      ])
+      return toClient(
+        { ...words, intro },
+        link(a),
+        [...details(a), ...(next ? [{ heading: next.title, steps: next.steps }] : []), ...doubts()],
+        a.manageUrl && a.changeUntil
+          ? '¿No reservaste esta cita? Cancélala con el enlace de arriba.'
+          : '¿No reservaste esta cita? Responde este correo.',
+      )
     },
 
     /** The words depend on whether there is still time to change the appointment. */
     reminder: (name: string, a: Appointment) =>
-      toClient(
-        say(a.changeUntil ? 'reminder' : 'lastReminder', name, a),
-        'Aquí tienes el enlace para entrar.',
-        [...details(a), ...doubts(a)],
-      ),
+      toClient(say(a.changeUntil ? 'reminder' : 'lastReminder', name, a), link(a), [
+        ...details(a),
+        ...doubts(a),
+      ]),
 
     moved: (name: string, a: Appointment, by: By) =>
-      toClient(
-        say(by === 'host' ? 'movedByHost' : 'moved', name, a),
-        'Aquí tienes la nueva hora y el enlace.',
-        [...details(a), ...doubts(a)],
-      ),
+      toClient(say(by === 'host' ? 'movedByHost' : 'moved', name, a), link(a), [
+        ...details(a),
+        ...doubts(a),
+      ]),
 
     canceled: (name: string, a: Appointment, agendaUrl: string, by: By) =>
       toClient(say(by === 'host' ? 'canceledByHost' : 'canceled', name, a), '', [
         card(a, true),
-        { button: 'Elegir otro horario', url: agendaUrl },
+        { button: 'Reservar otra cita', url: agendaUrl },
         ...doubts(),
       ]),
 
     limit: (name: string, a: Appointment) =>
-      toClient(say('limit', name, a), 'Aquí están los datos de la que ya tienes.', [
-        ...details(a),
-        ...doubts(a),
-      ]),
+      toClient(say('limit', name, a), link(a), [...details(a), ...doubts(a)]),
 
     code: (code: string) => {
       const { subject, title, intro } = say('code', '')
       return toClient(
         { subject: subject || `${code} es tu código`, title, intro },
         'Sirve durante 10 minutos.',
-        [
-          { code },
-          { text: 'Sirve durante 10 minutos y una sola vez.' },
-          { small: 'Si no lo pediste, no tienes que hacer nada. Nadie puede entrar sin él.' },
-        ],
+        [{ code }, { text: 'Sirve durante 10 minutos y una sola vez.' }],
+        'Si no lo pediste, ignora este correo.',
       )
     },
 
     /** To the professional, without the name of the client: that stays in the panel. */
     hostBooked: (a: Appointment, panelUrl: string) =>
       toHost(`Nueva cita: ${when(a)}`, 'Tienes una cita nueva', [
-        { text: 'Ya está confirmada y en tu calendario.' },
+        { text: 'Ya quedó confirmada.' },
         card(a),
-        { button: 'Ver quién es', url: panelUrl },
-        { small: 'Por privacidad, este aviso no dice el nombre.' },
+        { button: 'Ver en el panel', url: panelUrl },
       ]),
     hostMoved: (a: Appointment, panelUrl: string) =>
       toHost(`Cita movida: ${when(a)}`, 'Movieron una cita', [
         { text: 'Esta es la nueva hora. La anterior quedó libre.' },
         card(a),
-        { button: 'Ver quién es', url: panelUrl },
-        { small: 'Por privacidad, este aviso no dice el nombre.' },
+        { button: 'Ver en el panel', url: panelUrl },
       ]),
     hostCanceled: (a: Appointment, panelUrl: string) =>
       toHost(`Cita cancelada: ${when(a)}`, 'Cancelaron una cita', [
-        { text: 'Ese horario ya está libre y se puede volver a reservar.' },
+        { text: 'Esa hora quedó libre.' },
         card(a, true),
-        { button: 'Ver quién era', url: panelUrl },
-        { small: 'Por privacidad, este aviso no dice el nombre.' },
+        { button: 'Ver en el panel', url: panelUrl },
       ]),
     hostBroken: (panelUrl: string) =>
-      toHost('Vuelve a conectar tu Google Calendar', 'Tu agenda dejó de ofrecer horarios', [
-        {
-          text: 'Google cortó la conexión con tu calendario. Para no agendar encima de algo tuyo, la página no muestra horarios hasta que lo conectes otra vez.',
-        },
-        { button: 'Conectar de nuevo', url: panelUrl },
-        { small: 'Las citas que ya tienes siguen en pie.' },
-      ]),
+      toHost(
+        'Vuelve a conectar tu Google Calendar',
+        'Nadie puede reservar hasta que conectes tu calendario',
+        [
+          {
+            text: 'Google cortó la conexión. Mientras tanto, la agenda no muestra horas libres. Las citas que ya tienes siguen en pie.',
+          },
+          { button: 'Abrir el panel', url: panelUrl },
+        ],
+      ),
   }
 }
 
