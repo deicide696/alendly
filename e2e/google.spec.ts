@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { asGoogle, bookAsNew, HOST, nextMail, pickTime, signIn } from './helpers.ts'
 
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
-const nameField = (page: Page) => page.getByRole('textbox', { name: 'Nombre', exact: true })
+const nameField = (page: Page) => page.getByRole('textbox', { name: 'Tu nombre' })
 
 test('una persona nueva entra con Google y solo da su celular', async ({ page }) => {
   await page.goto('/')
@@ -16,22 +16,21 @@ test('una persona nueva entra con Google y solo da su celular', async ({ page })
   expect(await page.locator('.when').innerText()).toBe(when)
   await expect(nameField(page)).toHaveValue('Marta Nuñez Prueba')
   await expect(page.getByText('ma•••@example.com')).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Correo' })).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Tu correo' })).toHaveCount(0)
   expect(page.url()).not.toMatch(/code=|state=/)
-  await page.getByRole('textbox', { name: 'Celular' }).fill('300 000 0101')
+  await page.getByRole('textbox', { name: 'Tu celular' }).fill('300 000 0101')
   await page.getByRole('checkbox', { name: /^Autorizo/ }).check()
   await page.getByRole('button', { name: 'Reservar cita' }).click()
   await expect(title(page, 'Tu cita está confirmada')).toBeVisible()
 
   // Asked once, and then the device knows them.
   await page.getByRole('button', { name: 'Sí, recordarme' }).click()
-  await expect(page.getByText('La próxima vez solo confirmas tus datos.')).toBeVisible()
+  await expect(page.getByText('Listo. Puedes cambiarlo en')).toBeVisible()
   await page.goto('/')
   await expect(title(page, 'Hola, Marta')).toBeVisible()
-  await expect(page.getByText('Podrás reservar otra')).toBeVisible()
+  await expect(page.getByText('podrás reservar otra')).toBeVisible()
   await page.goto('/citas')
-  await expect(page.getByText('Este dispositivo te recuerda.')).toBeVisible()
-  await page.getByRole('button', { name: 'Olvidar este dispositivo' }).click()
+  await page.getByRole('button', { name: 'Salir de este dispositivo' }).click()
   await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible()
   await page.goto('/')
   await expect(title(page, 'Reserva tu cita')).toBeVisible()
@@ -41,13 +40,13 @@ test('quien vuelve entra con su celular y solo confirma sus datos', async ({ pag
   const email = 'vuelve@example.com'
   const { link } = await bookAsNew(page, email, '300 000 0202')
   await page.goto(link)
-  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await page.getByRole('button', { name: 'Cancelar la cita' }).click()
   await nextMail(email, /^Cita cancelada/, () =>
-    page.getByRole('button', { name: 'Sí, cancelar' }).click(),
+    page.getByRole('button', { name: 'Sí, cancelar la cita' }).click(),
   )
 
   await page.goto('/')
-  await page.getByRole('button', { name: 'Ya he reservado antes' }).click()
+  await page.getByRole('button', { name: /Ya has reservado/ }).click()
   await signIn(page, email, '3000000202')
   await expect(title(page, 'Hola, Marta')).toBeVisible()
   await page.getByRole('button', { name: /Primera cita/ }).click()
@@ -59,21 +58,19 @@ test('quien vuelve entra con su celular y solo confirma sus datos', async ({ pag
   await page.getByRole('button', { name: 'Cambiar' }).click()
   await expect(nameField(page)).toHaveValue('Marta Prueba')
   await nameField(page).fill('Marta Cambiada')
-  await page.getByRole('button', { name: 'Confirmar cita' }).click()
+  await page.getByRole('button', { name: 'Reservar cita' }).click()
   await expect(title(page, 'Tu cita está confirmada')).toBeVisible()
-  await page.getByRole('button', { name: 'Ahora no' }).click()
-  await expect(page.getByText('¿Te recordamos')).toHaveCount(0)
-  await page.getByRole('link', { name: 'Ver mis citas' }).click()
-  await expect(page.getByRole('link', { name: 'Mover o cancelar' })).toHaveCount(1)
+  await page.goto('/citas')
+  await expect(page.getByRole('link', { name: 'Mover la cita' })).toHaveCount(1)
 })
 
-test('«No soy yo» cierra y deja escribir los datos de otra persona', async ({ page }) => {
+test('«Usar otro correo» cierra y deja escribir los datos de otra persona', async ({ page }) => {
   await page.goto('/?tipo=primera-cita')
   await pickTime(page)
   await asGoogle(page, 'Laura')
   await expect(page.getByText('pr•••@example.com')).toBeVisible()
-  await page.getByRole('button', { name: 'No soy yo' }).click()
-  await expect(page.getByRole('textbox', { name: 'Correo' })).toBeVisible()
+  await page.getByRole('button', { name: 'Usar otro correo' }).click()
+  await expect(page.getByRole('textbox', { name: 'Tu correo' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible()
 })
@@ -82,9 +79,8 @@ test('si Google no garantiza el correo, solo ahorra escribirlo', async ({ page }
   await page.goto('/?tipo=primera-cita')
   await pickTime(page)
   await asGoogle(page, 'Julián')
-  await expect(page.getByText('Trajimos tu nombre y tu correo de Google.')).toBeVisible()
   await expect(nameField(page)).toHaveValue('Julián Prueba')
-  await expect(page.getByRole('textbox', { name: 'Correo' })).toHaveValue('julian@example.org')
+  await expect(page.getByRole('textbox', { name: 'Tu correo' })).toHaveValue('julian@example.org')
 })
 
 test('quien se arrepiente en Google vuelve a donde estaba', async ({ page }) => {

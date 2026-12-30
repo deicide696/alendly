@@ -1,4 +1,4 @@
-import { Fragment, type ComponentChildren } from 'preact'
+import type { ComponentChildren } from 'preact'
 import { project, whatsappLabel, whatsappUrl } from '../project.ts'
 
 /** What every page of a client carries: whose agenda it is, where to ask and what it is not for. */
@@ -17,17 +17,18 @@ export function Shell({ children }: { children: ComponentChildren }) {
       <main>{children}</main>
       <footer>
         {emergency && (
-          <p>
-            {emergency.text}
-            {emergency.phones.map((phone) => (
-              <Fragment key={phone}>
-                {' '}
-                <a class="call" href={`tel:${phone}`}>
-                  Llamar al {phone}
-                </a>
-              </Fragment>
-            ))}
-          </p>
+          <div class="help">
+            <p>{emergency.text}</p>
+            {emergency.phones.length > 0 && (
+              <p class="actions">
+                {emergency.phones.map(({ label, number }) => (
+                  <a key={number} class="call" href={`tel:${number}`}>
+                    {label}: {number}
+                  </a>
+                ))}
+              </p>
+            )}
+          </div>
         )}
         <p class="links">
           {whatsapp && (

@@ -3,7 +3,7 @@ import { Title } from '../ui/controls.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { NextAppointment } from './BackAgain.tsx'
 import { BookingFlow } from './BookingFlow.tsx'
-import { Leave } from './ThisDevice.tsx'
+import { NotMe } from './ThisDevice.tsx'
 import { useVisitor } from './visitor.ts'
 
 /** For whoever already comes: with the private link, and saying who they are, nobody types again. */
@@ -15,14 +15,14 @@ export function PrivatePage() {
     return (
       <section class="card narrow">
         <Title>A este enlace le falta una parte</Title>
-        <p>Ábrelo completo, como te lo enviaron.</p>
+        <p>Ábrelo desde el mensaje donde lo recibiste.</p>
       </section>
     )
   }
   if (!visitor.me) {
     return (
       <SignIn title="Reserva tu próxima cita" onDone={visitor.signedIn}>
-        <p>{project.settings.texts.privateWelcome}</p>
+        {project.settings.texts.privateWelcome && <p>{project.settings.texts.privateWelcome}</p>}
       </SignIn>
     )
   }
@@ -30,9 +30,8 @@ export function PrivatePage() {
   return (
     <BookingFlow
       title={person ? `Hola, ${person.name.split(' ')[0]}` : 'Reserva tu cita'}
-      portrait={project.settings.brand.portrait}
       intro={<NextAppointment me={visitor.me} />}
-      after={<Leave visitor={visitor} />}
+      after={<NotMe visitor={visitor} />}
       privateToken={privateToken}
       visitor={visitor}
     />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { SlotsAnswer } from '../../shared/api.ts'
 import { formatDay, formatTime, formatZone } from '../../shared/format.ts'
 import { locale, myTimeZone } from '../project.ts'
@@ -56,6 +56,7 @@ export function SlotPicker({
   onTimeZone,
   onPick,
   picked,
+  except,
 }: {
   load: (month: string, timeZone: string, signal: AbortSignal) => Promise<SlotsAnswer>
   maxDaysAhead: number
@@ -63,8 +64,12 @@ export function SlotPicker({
   /** Without it the time zone cannot be changed: the panel works in the one of the host. */
   onTimeZone?: (timeZone: string) => void
   onPick: (startsAt: number) => void
+  /** Opens at the day of this hour. */
   picked?: number | null
+  /** The hour an appointment already has: moving it there is not moving it. */
+  except?: number
 }) {
+  const times = useRef<HTMLDivElement>(null)
   const now = useMemo(() => Date.now(), [])
   const first = monthOf(dayOf(now, timeZone))
   const last = monthOf(dayOf(now + maxDaysAhead * DAY, timeZone))
@@ -82,6 +87,8 @@ export function SlotPicker({
     async (signal) => {
       if (days) return
       const all = Object.entries((await load(key, timeZone, signal)).days)
+        .map(([date, free]) => [date, free.filter((at) => at !== except)] as const)
+        .filter(([, free]) => free.length > 0)
       const read = [key, keyOf(plus(month, 1))].map((name) => [
         `${timeZone} ${name}`,
         Object.fromEntries(all.filter(([date]) => date.startsWith(name))),
@@ -97,6 +104,12 @@ export function SlotPicker({
     const empty = days && Object.keys(days).length === 0
     if (empty && key === keyOf(first) && key < keyOf(last)) setMonth(plus(month, 1))
   }, [days])
+
+  // On a phone the hours are below the month: without this, touching a day seems to do nothing.
+  const choose = (cell: string) => {
+    setChosen(cell)
+    requestAnimationFrame(() => times.current?.scrollIntoView({ block: 'nearest' }))
+  }
 
   if (slots.error) return <LoadFailed error={slots.error} retry={slots.reload} />
 
@@ -138,7 +151,7 @@ export function SlotPicker({
                 disabled={!days?.[cell]}
                 aria-pressed={cell === day}
                 aria-label={formatDay(noon(cell), 'UTC', locale)}
-                onClick={() => setChosen(cell)}
+                onClick={() => choose(cell)}
               >
                 {Number(cell.slice(8))}
               </button>
@@ -153,9 +166,9 @@ export function SlotPicker({
           </button>
         )}
       </div>
-      <div class="times">
-        {!days && <Loading text="Buscando horarios…" />}
-        {days && !day && <p>Este mes no tiene horarios libres.</p>}
+      <div class="times" ref={times}>
+        {!days && <Loading text="Buscando horas libres…" />}
+        {days && !day && <p>No hay horas libres en este mes.</p>}
         {days && day && (
           <>
             <h2>{formatDay(noon(day), 'UTC', locale)}</h2>
@@ -214,6 +227,7 @@ function TimeZone({ value, onChange }: { value: string; onChange: (zone: string)
       <label class="zone field">
         Zona horaria
         <select
+          ref={(select) => select?.focus()}
           value={value}
           onChange={(event) => {
             onChange(event.currentTarget.value)
@@ -231,9 +245,9 @@ function TimeZone({ value, onChange }: { value: string; onChange: (zone: string)
   }
   return (
     <p class="zone">
-      Zona horaria: {formatZone(Date.now(), value, locale)}.{' '}
+      <span>{formatZone(Date.now(), value, locale)}</span>{' '}
       <button type="button" class="button link" onClick={() => setOpen(true)}>
-        Cambiar
+        Cambiar zona horaria
       </button>
     </p>
   )

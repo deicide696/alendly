@@ -2,7 +2,8 @@ import { useMemo, useState } from 'preact/hooks'
 import type { BookingAnswer, BookingRequest, PublicEventType } from '../../shared/api.ts'
 import { call, LONG_WAIT } from '../api.ts'
 import { project } from '../project.ts'
-import { Button, Check, Field, Notice, useAction } from '../ui/controls.tsx'
+import { isEmail, isPhone, PHONE_ERROR } from '../ui/contact.ts'
+import { Button, Check, Field, Notice, useAction, useProblems } from '../ui/controls.tsx'
 import { useTurnstile } from '../ui/turnstile.tsx'
 import { meantEmail } from './typo.ts'
 import type { Visitor } from './visitor.ts'
@@ -14,15 +15,8 @@ export const emptyForm = {
   forMinor: false,
   minorName: '',
   guardian: false,
-  withCompanion: false,
   companionEmail: '',
   consent: false,
-}
-
-const PHONE = {
-  autoComplete: 'tel',
-  pattern: '\\+?[\\d\\s\\(\\)\\-]{7,20}',
-  title: 'Un número de teléfono, con el código del país si es de otro país',
 }
 
 export function DetailsForm({
@@ -49,14 +43,20 @@ export function DetailsForm({
   const { privacy } = project.settings
   const set = (changes: Partial<typeof emptyForm>) => onForm({ ...form, ...changes })
   const { busy, error, run } = useAction()
-  const meant = meantEmail(form.email)
+  // An address that looks like a slip stops the booking once: nothing else tells the person.
+  const [sure, setSure] = useState('')
+  const meant = form.email === sure ? null : meantEmail(form.email)
+  const problems = useProblems()
   const turnstile = useTurnstile()
 
   const { me } = visitor
   const known = me?.person ?? null
   // What a visitor changes of what is already known. `null` while they only confirm it.
   const [changes, setChanges] = useState<{ name: string; phone: string } | null>(null)
-  const forMinor = privacy.minors === 'guardian' && form.forMinor
+  // Two people who book for themselves do not book for a minor.
+  const minors = privacy.minors === 'guardian' && !eventType.allowCompanion
+  const forMinor = minors && form.forMinor
+  const companionEmail = eventType.allowCompanion ? form.companionEmail.trim() : ''
   const asksConsent = !me || me.needsConsent || forMinor
   const request: Omit<BookingRequest, 'idempotencyKey' | 'turnstileToken'> = {
     eventType: eventType.slug,
@@ -71,13 +71,32 @@ export function DetailsForm({
         ? { name: form.name, phone: form.phone }
         : { name: form.name, phone: form.phone, email: form.email },
     ...(forMinor ? { minorName: form.minorName, guardian: form.guardian } : {}),
-    ...(eventType.allowCompanion && form.withCompanion
-      ? { companionEmail: form.companionEmail }
-      : {}),
+    ...(companionEmail ? { companionEmail } : {}),
     ...(asksConsent && form.consent ? { consentVersion: privacy.consentVersion } : {}),
   }
   // The same request sent twice books once; a corrected one is another request.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), [JSON.stringify(request)])
+
+  const name = known ? changes?.name : form.name
+  const wrong = {
+    name: name !== undefined && name.trim().length < 2 && 'Escribe tu nombre.',
+    email: !me && !isEmail(form.email) && 'Escribe tu correo completo, como ana@correo.com.',
+    meant: !me && meant,
+    phone: known
+      ? changes?.phone && !isPhone(changes.phone) && PHONE_ERROR
+      : !isPhone(form.phone) && PHONE_ERROR,
+    minorName: forMinor && form.minorName.trim().length < 2 && 'Escribe el nombre del menor.',
+    guardian: forMinor && !form.guardian && 'Marca esta casilla para reservar.',
+    companion:
+      companionEmail &&
+      (isEmail(companionEmail)
+        ? !me &&
+          companionEmail.toLowerCase() === form.email.trim().toLowerCase() &&
+          'Ese es tu correo. Escribe el de la otra persona.'
+        : 'Escribe el correo completo, o deja esto vacío.'),
+    consent: asksConsent && !form.consent && 'Marca esta casilla para reservar.',
+  }
+  const say = (problem: string | false | undefined) => problems.say(problem || null)
 
   const submit = () =>
     run(async () => {
@@ -88,9 +107,11 @@ export function DetailsForm({
 
   return (
     <form
+      ref={problems.form}
+      noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        void submit()
+        if (problems.pass(...Object.values(wrong))) void submit()
       }}
     >
       {me && (
@@ -105,7 +126,7 @@ export function DetailsForm({
               </Button>
             )}
             <Button kind="link" onClick={() => void run(() => visitor.forget())}>
-              No soy yo
+              {known ? 'No soy yo' : 'Usar otro correo'}
             </Button>
           </p>
         </div>
@@ -113,119 +134,129 @@ export function DetailsForm({
       {known && changes && (
         <>
           <Field
-            label="Nombre"
+            label="Tu nombre"
             value={changes.name}
             onValue={(name) => setChanges({ ...changes, name })}
+            error={say(wrong.name)}
             autoComplete="name"
-            minLength={2}
             maxLength={100}
+            focus
             required
           />
           <Field
-            label="Celular"
-            hint={`Déjalo vacío para seguir con el ${known.phoneHint}.`}
+            label="Tu celular"
+            hint={`Vacío, seguimos con el ${known.phoneHint}.`}
             type="tel"
             value={changes.phone}
             onValue={(phone) => setChanges({ ...changes, phone })}
-            {...PHONE}
+            error={say(wrong.phone || undefined)}
+            autoComplete="tel"
           />
         </>
       )}
       {!known && (
         <>
           <Field
-            label="Nombre"
+            label="Tu nombre"
             value={form.name}
             onValue={(name) => set({ name })}
+            error={say(wrong.name)}
             autoComplete="name"
-            minLength={2}
             maxLength={100}
             required
           />
           {!me && (
-            <div class="field">
-              <Field
-                label="Correo"
-                hint="Ahí llegan la confirmación y el enlace de la videollamada."
-                type="email"
-                value={form.email}
-                onValue={(email) => set({ email })}
-                autoComplete="email"
-                required
-              />
-              {meant && (
-                <p class="hint" role="status">
-                  ¿Querías escribir{' '}
-                  <Button kind="link" onClick={() => set({ email: meant })}>
-                    {meant}
-                  </Button>
-                  ?
-                </p>
-              )}
-            </div>
+            <Field
+              label="Tu correo"
+              hint="Ahí te llega el enlace de la videollamada."
+              type="email"
+              value={form.email}
+              onValue={(email) => set({ email })}
+              error={
+                meant ? (
+                  <>
+                    <p role="status">
+                      ¿Tu correo es <strong>{meant}</strong>?
+                    </p>
+                    <p class="actions">
+                      <Button onClick={() => set({ email: meant })}>Sí, corregir</Button>
+                      <Button kind="link" onClick={() => setSure(form.email)}>
+                        No, está bien
+                      </Button>
+                    </p>
+                  </>
+                ) : (
+                  say(wrong.email)
+                )
+              }
+              autoComplete="email"
+              required
+            />
           )}
           <Field
-            label="Celular"
-            hint="Solo para escribirte sobre tu cita."
+            label="Tu celular"
             type="tel"
             value={form.phone}
             onValue={(phone) => set({ phone })}
-            {...PHONE}
+            error={say(wrong.phone || undefined)}
+            autoComplete="tel"
             required
           />
         </>
       )}
 
-      {privacy.minors === 'guardian' && (
+      {minors && (
         <Check checked={form.forMinor} onValue={(forMinor) => set({ forMinor })}>
-          La cita es para una persona menor de edad
+          La cita es para un menor de edad
         </Check>
       )}
       {forMinor && (
         <div class="indent">
           <Field
-            label="Nombre de la persona menor de edad"
+            label="Nombre del menor"
             value={form.minorName}
             onValue={(minorName) => set({ minorName })}
-            minLength={2}
+            error={say(wrong.minorName)}
             maxLength={100}
+            focus
             required
           />
-          <Check checked={form.guardian} onValue={(guardian) => set({ guardian })} required>
-            Soy su madre, padre o representante legal
+          <Check
+            checked={form.guardian}
+            onValue={(guardian) => set({ guardian })}
+            error={say(wrong.guardian)}
+            required
+          >
+            Soy su madre, padre o representante legal y autorizo el uso de sus datos
           </Check>
         </div>
       )}
 
       {eventType.allowCompanion && (
-        <>
-          <Check checked={form.withCompanion} onValue={(withCompanion) => set({ withCompanion })}>
-            Invitar a otra persona
-          </Check>
-          {form.withCompanion && (
-            <div class="indent">
-              <Field
-                label="Correo de la otra persona"
-                hint="Le llega la invitación de Google con el enlace de la videollamada."
-                type="email"
-                value={form.companionEmail}
-                onValue={(companionEmail) => set({ companionEmail })}
-                required
-              />
-            </div>
-          )}
-        </>
+        <Field
+          label="Correo de la otra persona (opcional)"
+          hint="Le llega una invitación con el enlace."
+          type="email"
+          value={form.companionEmail}
+          onValue={(companionEmail) => set({ companionEmail })}
+          error={say(wrong.companion || undefined)}
+        />
       )}
 
       {asksConsent && (
         <section class="consent" aria-label="Autorización de datos">
-          <p>{privacy.consentText}</p>
           <p>
+            {privacy.consentText}{' '}
             <a href={privacy.policyUrl} target="_blank" rel="noreferrer">
-              Leer la política de privacidad
+              Política de privacidad
             </a>
           </p>
-          <Check checked={form.consent} onValue={(consent) => set({ consent })} required>
+          <Check
+            checked={form.consent}
+            onValue={(consent) => set({ consent })}
+            error={say(wrong.consent)}
+            required
+          >
             Autorizo el uso de mis datos
           </Check>
         </section>
@@ -235,21 +266,19 @@ export function DetailsForm({
       {error && (
         <Notice kind="error">
           <p>{error.text}</p>
-          {error.code === 'slot_taken' && (
-            <Button onClick={onChooseAgain}>Elegir otro horario</Button>
-          )}
+          {error.code === 'slot_taken' && <Button onClick={onChooseAgain}>Elegir otra hora</Button>}
           {error.code === 'session_expired' && (
             <Button onClick={visitor.expired}>Entrar otra vez</Button>
           )}
           {error.code === 'limit_reached' && (
             <a class="button secondary" href="/citas">
-              Ver mis citas
+              Ver tus citas
             </a>
           )}
         </Notice>
       )}
       <Button kind="primary" type="submit" busy={busy}>
-        {known ? 'Confirmar cita' : 'Reservar cita'}
+        Reservar cita
       </Button>
     </form>
   )

@@ -19,7 +19,7 @@ test('la página llega con todo, y pasar de mes no espera', async ({ page }) => 
   // Thirty days ahead may be in the next month, or what is left of this one may be full already.
   const turn = page.getByRole('button', { name: /^Mes / }).and(page.locator(':enabled'))
   if ((await turn.count()) > 0) await turn.first().click()
-  await expect(page.getByText('Buscando horarios…')).toHaveCount(0)
+  await expect(page.getByText('Buscando horas libres…')).toHaveCount(0)
   expect(paths).toEqual(['/', '/api/slots'])
 })
 
@@ -28,9 +28,9 @@ test('si los horarios no llegan, lo dice y deja volver a intentar', async ({ pag
   let answers = false
   await page.route('**/api/slots', (route) => (answers ? route.continue() : undefined))
   await page.goto('/?tipo=primera-cita')
-  await expect(page.getByText('Buscando horarios…')).toBeVisible()
+  await expect(page.getByText('Buscando horas libres…')).toBeVisible()
   await page.clock.fastForward(15_000)
-  await expect(page.getByText('La respuesta está tardando mucho.')).toBeVisible()
+  await expect(page.getByText('La conexión está muy lenta.')).toBeVisible()
   answers = true
   await page.getByRole('button', { name: 'Volver a intentar' }).click()
   await expect(page.locator('.times li button').first()).toBeVisible()
@@ -74,13 +74,13 @@ test('si la comprobación de Cloudflare no carga la primera vez, igual se puede 
   await page.goto('/')
   await page.getByRole('button', { name: /Primera cita/ }).click()
   await pickTime(page)
-  await page.getByRole('textbox', { name: 'Nombre', exact: true }).fill('Marta Prueba')
-  await page.getByRole('textbox', { name: 'Correo' }).fill(email)
-  await page.getByRole('textbox', { name: 'Celular' }).fill('300 000 0303')
+  await page.getByRole('textbox', { name: 'Tu nombre' }).fill('Marta Prueba')
+  await page.getByRole('textbox', { name: 'Tu correo' }).fill(email)
+  await page.getByRole('textbox', { name: 'Tu celular' }).fill('300 000 0303')
   await page.getByRole('checkbox', { name: /^Autorizo/ }).check()
   await expect.poll(() => downloads).toBe(1)
   const sent = page.waitForRequest('**/api/bookings')
-  await nextMail(email, /^Tu cita con/, () =>
+  await nextMail(email, /^Tu cita: /, () =>
     page.getByRole('button', { name: 'Reservar cita' }).click(),
   )
   expect((await sent).postDataJSON()).toMatchObject({ turnstileToken: 'una prueba' })

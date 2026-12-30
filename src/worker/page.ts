@@ -99,8 +99,11 @@ function head({ settings: { brand } }: Project): string {
 /** What shows until the script arrives, which on a bad connection takes a while. */
 function waiting({ settings: { brand } }: Project): string {
   const logo = brand.logo ? `<img src="/brand/${escape(brand.logo)}" alt="" height="44">` : ''
+  const site = brand.url
+    ? `<a href="${escape(brand.url)}">Volver a ${escape(new URL(brand.url).host)}</a>`
+    : ''
   return (
-    `<div class="shell"><header class="brand">${logo}<p>${escape(brand.name)}</p></header>` +
+    `<div class="shell"><header class="brand">${logo}<p>${escape(brand.name)}${site}</p></header>` +
     '<main><p class="loading"><span class="spinner"></span>Cargando…</p>' +
     '<p class="late">¿Tarda mucho? Revisa tu conexión y recarga la página.</p></main></div>'
   )
@@ -149,7 +152,6 @@ function brandCss({ settings }: Project): string {
     `--background:${colors.background}`,
     `--surface:${colors.surface}`,
     `--text:${colors.text}`,
-    `--accent:${colors.accent ?? colors.primary}`,
     ...(fonts.heading ? [`--font-heading:"${fonts.heading.family}",var(--font-system)`] : []),
     ...(fonts.body ? [`--font-body:"${fonts.body.family}",var(--font-system)`] : []),
   ]

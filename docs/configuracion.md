@@ -19,15 +19,14 @@ Aplicarlo otra vez no duplica nada:
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `brand.name`                | El nombre en la página de reserva                                                                                                                                |
 | `brand.discreetName`        | El nombre en correos y calendario, donde otra persona puede leerlo. Sin la profesión                                                                             |
-| `brand.logo`                | Un `.svg`, `.png`, `.jpg` o `.webp` de menos de 400 KB. Los correos no muestran el `.svg`                                                                        |
-| `brand.portrait`            | Opcional. Una foto cuadrada de quien atiende, para la primera página y la firma de los correos                                                                   |
+| `brand.logo`                | Un `.svg`, `.png`, `.jpg` o `.webp` de menos de 400 KB. No sale en los correos, porque puede revelar la profesión                                                |
 | `brand.url`                 | Opcional. El sitio, en `https`: el nombre de cada página lleva allá                                                                                              |
-| `brand.colors`              | `primary`, `onPrimary` (texto sobre el principal), `background`, `surface` (tarjetas), `text` y, opcional, `accent` para los detalles                            |
+| `brand.colors`              | `primary`, `onPrimary` (texto sobre el principal), `background`, `surface` (tarjetas), `text`                                                                    |
 | `brand.fonts`               | Opcional. `heading` y `body`, cada una con `family` y un `file` `.woff2`                                                                                         |
 | `texts`                     | `welcome`, `privateWelcome` (enlace privado) y `afterBooking` (al terminar)                                                                                      |
 | `support`                   | `whatsapp` (solo números, con el código del país), `whatsappMessage`, `whatsappLabel` (lo que dice el enlace) y `email`                                          |
 | `whatNext`                  | Opcional. Lo que sigue después de reservar, por el `slug` de cada tipo de cita: `intro`, `title` y de uno a cinco `steps`. Sale al terminar y en la confirmación |
-| `emergency`                 | `text` y `phones` (hasta tres números con su enlace para llamar), para decir en cada página que la agenda no atiende emergencias                                 |
+| `emergency`                 | `text` y `phones` (hasta tres, cada uno con `label` y `number`, que salen como botones), para decir en cada página que la agenda no atiende emergencias          |
 | `privacy.policyUrl`         | La política de privacidad, en `https`                                                                                                                            |
 | `privacy.consentText`       | El texto de la casilla que acepta quien reserva                                                                                                                  |
 | `privacy.consentVersion`    | Cámbiala cada vez que cambie el texto o la dirección de la política. Cada versión aceptada queda guardada y no se puede reescribir                               |
@@ -36,7 +35,7 @@ Aplicarlo otra vez no duplica nada:
 | `mail.from`, `mail.replyTo` | Quién envía y quién recibe las respuestas. `from` usa un dominio verificado en Resend                                                                            |
 | `mail.reminders`            | Minutos antes de la cita, hasta tres. Deja uno más largo que `changeNoticeMin`: después de ese plazo el correo ya no puede ofrecer el cambio                     |
 | `mail.texts`                | Opcional. Las palabras de cada correo. Mira [abajo](#los-correos)                                                                                                |
-| `mail.signature`            | Opcional. `farewell` y `name`, con la foto al lado                                                                                                               |
+| `mail.signature`            | Opcional. `farewell` y `name`                                                                                                                                    |
 | `mail.footer`               | Opcional. La última línea de lo que recibe quien reserva                                                                                                         |
 
 ### Los correos

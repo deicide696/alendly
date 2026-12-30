@@ -21,18 +21,18 @@ export function MyAppointments() {
     <section class="card narrow">
       <Title>Tus citas</Title>
       {appointments.length === 0 ? (
-        <p>No hay citas próximas con {emailHint}.</p>
+        <p>No tienes citas próximas con el correo {emailHint}.</p>
       ) : (
         <AppointmentList appointments={appointments} />
       )}
       {canBook[again === '/' ? 'public' : 'private'] ? (
         <p class="actions">
           <a class="button secondary" href={again}>
-            Reservar una cita
+            Reservar otra cita
           </a>
         </p>
       ) : (
-        <p>Podrás reservar otra por esta página cuando pase tu próxima cita, o si la cancelas.</p>
+        <p>Cuando pase tu próxima cita podrás reservar otra aquí.</p>
       )}
       {person && !remembered && <RememberMe onDone={visitor.remembered} />}
       <Leave visitor={visitor} />
@@ -46,9 +46,20 @@ export function AppointmentList({ appointments }: { appointments: MyAppointment[
       {appointments.map((appointment) => (
         <li key={appointment.token}>
           <AppointmentCard appointment={appointment}>
-            <a class="button secondary" href={`/cita#${appointment.token}`}>
-              {appointment.canChange ? 'Mover o cancelar' : 'Ver la cita'}
-            </a>
+            {appointment.canChange ? (
+              <>
+                <a class="button secondary" href={`/cita?paso=mover#${appointment.token}`}>
+                  Mover la cita
+                </a>
+                <a class="button link" href={`/cita?paso=cancelar#${appointment.token}`}>
+                  Cancelar la cita
+                </a>
+              </>
+            ) : (
+              <a class="button secondary" href={`/cita#${appointment.token}`}>
+                Ver la cita
+              </a>
+            )}
           </AppointmentCard>
         </li>
       ))}

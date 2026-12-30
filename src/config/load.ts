@@ -52,7 +52,6 @@ export function loadConfig(path: string): { config: Config; files: BrandFile[] }
     return name
   }
   if (brand.logo) brand.logo = take(brand.logo)
-  if (brand.portrait) brand.portrait = take(brand.portrait)
   for (const font of [brand.fonts.heading, brand.fonts.body]) {
     if (font?.file) font.file = take(font.file)
   }

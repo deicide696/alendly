@@ -2,8 +2,8 @@ import { useEffect, useState } from 'preact/hooks'
 import type { MyAppointment, SlotsAnswer } from '../../shared/api.ts'
 import { formatDay, formatTime } from '../../shared/format.ts'
 import { MINUTE } from '../../shared/slots.ts'
-import { call, LONG_WAIT } from '../api.ts'
-import { locale, myTimeZone, whatsappLabel, whatsappUrl } from '../project.ts'
+import { call, codeOf, LONG_WAIT } from '../api.ts'
+import { locale, myTimeZone, whatsappUrl, whatsappWords } from '../project.ts'
 import { Button, Loading, LoadFailed, Notice, Title, useAction, useLoad } from '../ui/controls.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
 import { useSearch } from '../url.ts'
@@ -21,12 +21,22 @@ export function ManagePage() {
   const [search, go] = useSearch()
   const [timeZone, setTimeZone] = useState(myTimeZone)
   const [changed, setChanged] = useState<{ appointment: MyAppointment; text: string } | null>(null)
+  /** The last hour they touched, so that going back shows its day again. */
+  const [picked, setPicked] = useState<number | null>(null)
   const { busy, error, run, clear } = useAction()
   const read = useLoad(
     (signal) => call<{ appointment: MyAppointment }>('/manage', { token }, { signal }),
     [token],
   )
 
+  if (read.error && codeOf(read.error) === 'unknown_appointment') {
+    return (
+      <section class="card narrow">
+        <Title>Este enlace no abre ninguna cita</Title>
+        <p>Ábrelo otra vez desde tu correo.</p>
+      </section>
+    )
+  }
   if (read.error) return <LoadFailed error={read.error} retry={read.reload} />
   const appointment =
     changed?.appointment.token === token ? changed.appointment : read.data?.appointment
@@ -48,6 +58,12 @@ export function ManagePage() {
   }
   const step = appointment.canChange ? search.get('paso') : null
   const startsAt = Number(search.get('hora')) || null
+  const now = (
+    <p>
+      Ahora es el {formatDay(appointment.startsAt, timeZone, locale)},{' '}
+      {formatTime(appointment.startsAt, timeZone, locale)}
+    </p>
+  )
 
   if (step === 'cancelar') {
     return (
@@ -59,11 +75,11 @@ export function ManagePage() {
           <Button
             kind="danger"
             busy={busy}
-            onClick={() => void change('/manage/cancel', {}, 'Tu cita quedó cancelada.')}
+            onClick={() => void change('/manage/cancel', {}, 'Listo.')}
           >
-            Sí, cancelar
+            Sí, cancelar la cita
           </Button>
-          <Button onClick={leave}>No, conservarla</Button>
+          <Button onClick={leave}>No, dejarla como está</Button>
         </p>
       </section>
     )
@@ -73,16 +89,15 @@ export function ManagePage() {
       <section class="card narrow">
         <Title key="confirm">¿Mover la cita a esta hora?</Title>
         <Summary {...appointment} startsAt={startsAt} timeZone={timeZone} />
-        <p>
-          Antes era el {formatDay(appointment.startsAt, timeZone, locale)},{' '}
-          {formatTime(appointment.startsAt, timeZone, locale)}
-        </p>
+        {now}
         {error && <Notice kind="error">{error.text}</Notice>}
         <p class="actions">
           <Button
             kind="primary"
             busy={busy}
-            onClick={() => void change('/manage/move', { startsAt }, 'Tu cita tiene nueva hora.')}
+            onClick={() =>
+              void change('/manage/move', { startsAt }, 'Listo, esta es tu nueva hora.')
+            }
           >
             Mover la cita
           </Button>
@@ -104,7 +119,8 @@ export function ManagePage() {
         <Button kind="link" class="back" onClick={leave}>
           ‹ Volver
         </Button>
-        <Title key="when">Elige la nueva hora</Title>
+        <Title key="when">Elige el nuevo día y la hora</Title>
+        {now}
         <SlotPicker
           load={(month, zone, signal) =>
             call<SlotsAnswer>('/slots', { month, timeZone: zone, manageToken: token }, { signal })
@@ -112,7 +128,12 @@ export function ManagePage() {
           maxDaysAhead={appointment.eventType.maxDaysAhead}
           timeZone={timeZone}
           onTimeZone={setTimeZone}
-          onPick={(at) => go({ hora: String(at) })}
+          picked={picked ?? appointment.startsAt}
+          except={appointment.startsAt}
+          onPick={(at) => {
+            setPicked(at)
+            go({ hora: String(at) })
+          }}
         />
       </section>
     )
@@ -124,12 +145,12 @@ export function ManagePage() {
   const changeUntil = appointment.startsAt - appointment.eventType.changeNoticeMin * MINUTE
   return (
     <section class="card narrow">
-      <Title key="see">{confirmed ? 'Tu cita' : 'Esta cita está cancelada'}</Title>
+      <Title key="see">{confirmed ? 'Tu cita' : 'Tu cita está cancelada'}</Title>
       {changed && <Notice kind="success">{changed.text} También te llega un correo.</Notice>}
       <AppointmentCard appointment={appointment}>
         {appointment.canChange && (
           <>
-            <Button onClick={() => go({ paso: 'mover' })}>Cambiar la hora</Button>
+            <Button onClick={() => go({ paso: 'mover' })}>Mover la cita</Button>
             <Button kind="link" onClick={() => go({ paso: 'cancelar' })}>
               Cancelar la cita
             </Button>
@@ -143,20 +164,22 @@ export function ManagePage() {
       </AppointmentCard>
       {appointment.canChange && (
         <p class="facts">
-          Puedes cambiarla o cancelarla hasta el {formatDay(changeUntil, myTimeZone, locale)},{' '}
+          Puedes moverla o cancelarla hasta el {formatDay(changeUntil, myTimeZone, locale)},{' '}
           {formatTime(changeUntil, myTimeZone, locale)}
         </p>
       )}
       {confirmed && over && <p>Esta cita ya pasó.</p>}
       {confirmed && !over && !appointment.canChange && (
         <p>
-          Falta muy poco para cambiarla por aquí.
+          Ya no se puede mover ni cancelar por aquí.
           {whatsapp && (
             <>
               {' '}
+              Si te surgió algo,{' '}
               <a href={whatsapp} target="_blank" rel="noreferrer">
-                {whatsappLabel}
+                {whatsappWords}
               </a>
+              .
             </>
           )}
         </p>

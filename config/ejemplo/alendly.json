@@ -34,7 +34,7 @@
     },
     "emergency": {
       "text": "Esta agenda no atiende emergencias. Si estás en peligro, llama a la línea de tu ciudad.",
-      "phones": ["123"]
+      "phones": [{ "label": "Emergencias", "number": "123" }]
     },
     "privacy": {
       "policyUrl": "https://example.com/privacidad",

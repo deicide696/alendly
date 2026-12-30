@@ -2,12 +2,11 @@ import type { MeAnswer, PublicEventType } from '../../shared/api.ts'
 import { formatDay, formatTime, formatWeekday } from '../../shared/format.ts'
 import { locale, myTimeZone } from '../project.ts'
 
-/** For whoever this browser does not know yet, and does not want to type everything again. */
+/** For whoever this browser does not know yet: one line, below what everybody came for. */
 export function BeenHere({ onEnter }: { onEnter: () => void }) {
   return (
     <button type="button" class="been-here" onClick={onEnter}>
-      <strong>Ya he reservado antes</strong>
-      <span>Mira tus citas o reserva otra sin llenar tus datos</span>
+      ¿Ya has reservado? <strong>Entra</strong>
     </button>
   )
 }
@@ -15,7 +14,7 @@ export function BeenHere({ onEnter }: { onEnter: () => void }) {
 /** What somebody known reads first: they came to book, so what they already have takes one line. */
 export function NextAppointment({ me }: { me: MeAnswer }) {
   const [next, ...others] = me.appointments
-  if (!next) return <p>Elige tu próxima cita.{me.person && ' Ya tenemos tus datos.'}</p>
+  if (!next) return <p>Elige tu próxima cita.</p>
   const { startsAt } = next
   return (
     <p>
@@ -62,7 +61,7 @@ export function UsualTime({
               aria-label={formatDay(at, timeZone, locale)}
               onClick={() => onPick(at)}
             >
-              {short.format(at)}
+              {short.format(at).replace(' de ', ' ')}
             </button>
           </li>
         ))}

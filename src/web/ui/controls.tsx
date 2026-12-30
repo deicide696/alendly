@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { codeOf, textOf } from '../api.ts'
 
 export function Notice({
@@ -75,7 +75,11 @@ export function Back({ step, onClick }: { step?: number; onClick: () => void }) 
 
 interface FieldProps {
   label: string
-  hint?: string
+  hint?: ComponentChildren
+  /** What is wrong with it, said beside it. */
+  error?: ComponentChildren
+  /** Takes the focus as it appears: the button that brought it is gone. */
+  focus?: boolean
   value: string | number
   onValue: (value: string) => void
   type?: 'text' | 'email' | 'tel' | 'number' | 'date' | 'time'
@@ -92,19 +96,35 @@ interface FieldProps {
   max?: number | string
 }
 
-export function Field({ label, hint, onValue, type = 'text', ...rest }: FieldProps) {
+export function Field({
+  label,
+  hint,
+  error,
+  focus = false,
+  onValue,
+  type = 'text',
+  ...rest
+}: FieldProps) {
   const id = useId()
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (focus) ref.current?.focus()
+  }, [])
+  const notes = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(' ')
   return (
     <div class="field">
       <label for={id}>{label}</label>
       <input
         {...rest}
+        ref={ref}
         // The types of Preact want one literal here, not one of several.
         type={type as 'text'}
         id={id}
-        aria-describedby={hint ? `${id}-hint` : undefined}
+        aria-invalid={Boolean(error)}
+        aria-describedby={notes || undefined}
         onInput={(event) => onValue(event.currentTarget.value)}
       />
+      {error && <Wrong id={`${id}-error`}>{error}</Wrong>}
       {hint && (
         <p class="hint" id={`${id}-hint`}>
           {hint}
@@ -114,31 +134,72 @@ export function Field({ label, hint, onValue, type = 'text', ...rest }: FieldPro
   )
 }
 
+function Wrong({ id, children }: { id: string; children: ComponentChildren }) {
+  return (
+    <div class="wrong" id={id}>
+      {children}
+    </div>
+  )
+}
+
 export function Check({
   checked,
   onValue,
   required = false,
   disabled = false,
+  error,
   children,
 }: {
   checked: boolean
   onValue: (checked: boolean) => void
   required?: boolean
   disabled?: boolean
+  error?: string | undefined
   children: ComponentChildren
 }) {
+  const id = useId()
   return (
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={checked}
-        required={required}
-        disabled={disabled}
-        onChange={(event) => onValue(event.currentTarget.checked)}
-      />
-      <span>{children}</span>
-    </label>
+    <div>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={checked}
+          required={required}
+          disabled={disabled}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? id : undefined}
+          onChange={(event) => onValue(event.currentTarget.checked)}
+        />
+        <span>{children}</span>
+      </label>
+      {error && <Wrong id={id}>{error}</Wrong>}
+    </div>
   )
+}
+
+/** Says beside each field what it lacks, all at once, and takes the person to the first one. */
+export function useProblems() {
+  const [shown, setShown] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+  const [tries, setTries] = useState(0)
+  useEffect(() => {
+    if (tries === 0) return
+    const first = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+    first?.focus({ preventScroll: true })
+    first?.scrollIntoView({ block: 'center' })
+  }, [tries])
+  return {
+    form,
+    /** What is wrong with a field, once the person tried to go on. */
+    say: (problem: string | null | undefined) => (shown && problem) || undefined,
+    /** Whether the person can go on. */
+    pass: (...problems: unknown[]) => {
+      const wrong = problems.some(Boolean)
+      setShown(wrong)
+      if (wrong) setTries((n) => n + 1)
+      return !wrong
+    },
+  }
 }
 
 /** Runs something that can fail: one at a time, with its error in words. */
@@ -197,10 +258,16 @@ export function useLoad<T>(
 
 /** It tries again by itself as soon as there is a connection. */
 export function LoadFailed({ error, retry }: { error: unknown; retry: () => void }) {
-  useEffect(() => {
-    addEventListener('online', retry)
-    return () => removeEventListener('online', retry)
-  })
+  // Not at once: a phone says that it is online a little before it can reach anything.
+  useLayoutEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const soon = () => (timer = setTimeout(retry, 500))
+    addEventListener('online', soon)
+    return () => {
+      clearTimeout(timer)
+      removeEventListener('online', soon)
+    }
+  }, [])
   return (
     <Notice kind="error">
       <p>{textOf(error)}</p>

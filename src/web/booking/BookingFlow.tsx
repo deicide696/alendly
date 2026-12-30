@@ -4,7 +4,7 @@ import type { BookingAnswer, PublicEventType, SlotsAnswer } from '../../shared/a
 import { call } from '../api.ts'
 import { dropPersonFromGoogle, personFromGoogle } from '../google.ts'
 import { myTimeZone, project, whatsappUrl, whatsappWords } from '../project.ts'
-import { Back, Button, Loading, LoadFailed, Notice, Title, useLoad } from '../ui/controls.tsx'
+import { Back, Loading, LoadFailed, Title, useLoad } from '../ui/controls.tsx'
 import { GoogleButton, googleWorksHere } from '../ui/GoogleButton.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
@@ -28,7 +28,6 @@ interface Result {
 export function BookingFlow({
   title,
   intro,
-  portrait,
   after,
   privateToken,
   visitor,
@@ -36,7 +35,6 @@ export function BookingFlow({
   title: string
   intro: ComponentChildren
   /** Who the person is going to meet. */
-  portrait?: string | undefined
   after?: ComponentChildren
   privateToken?: string
   visitor: Visitor
@@ -45,6 +43,8 @@ export function BookingFlow({
   const [timeZone, setTimeZone] = useState(myTimeZone)
   const [form, setForm] = useState(() => ({ ...emptyForm, ...personFromGoogle() }))
   const [result, setResult] = useState<Result | null>(null)
+  /** The last hour they touched, so that going back shows its day again. */
+  const [picked, setPicked] = useState(() => Number(search.get('hora')) || null)
   const { me } = visitor
   const types = useLoad(
     (signal) =>
@@ -63,18 +63,32 @@ export function BookingFlow({
     if (me?.googleName && !me.person) setForm((now) => ({ ...now, name: me.googleName! }))
   }, [me])
 
-  if (search.has('listo')) {
-    return <Done result={result} remembered={me?.remembered === true} />
-  }
+  const done = search.has('listo')
+  useEffect(() => {
+    // "Back" after booking begins again: a full form and a ticked box invite to book twice.
+    if (done || !result) return
+    setResult(null)
+    setForm(emptyForm)
+    setPicked(null)
+    go({ tipo: null, hora: null }, { replace: true })
+    // What the page knew of them is from before this appointment.
+    if (me) location.reload()
+  }, [done])
+  // Reloaded, the page no longer has the answer. "Tus citas" does.
+  const lost = done && !result && me !== null
+  useEffect(() => {
+    if (lost) location.replace('/citas')
+  }, [lost])
+
+  if (lost) return <Loading />
+  if (done) return <Done result={result} remembered={me?.remembered === true} />
   if (entering && !me) {
     return (
       <SignIn
         title="Qué bueno verte de nuevo"
         onDone={visitor.signedIn}
         onBack={() => go({ entrar: null })}
-      >
-        <p>Entra y solo confirmas tus datos: no tienes que volver a escribirlos.</p>
-      </SignIn>
+      />
     )
   }
   if (types.error) return <LoadFailed error={types.error} retry={types.reload} />
@@ -85,8 +99,7 @@ export function BookingFlow({
     return (
       <section class="card narrow">
         <Title>{title}</Title>
-        {intro}
-        <Notice>En este momento no hay citas para reservar por aquí.</Notice>
+        <p>Por ahora no hay citas para reservar aquí.</p>
       </section>
     )
   }
@@ -96,32 +109,22 @@ export function BookingFlow({
         <Title>{title}</Title>
         <h2>Tus próximas citas</h2>
         <AppointmentList appointments={me.appointments} />
-        <p>Podrás reservar otra por esta página cuando pase tu próxima cita, o si la cancelas.</p>
+        <p>Cuando pase tu próxima cita podrás reservar otra aquí.</p>
         {after}
       </section>
     )
   }
-  const eventType = eventTypes.find((type) => type.slug === search.get('tipo'))
   const usualType = eventTypes.find((type) => type.slug === me?.usual?.eventType)
+  const eventType =
+    eventTypes.find((type) => type.slug === search.get('tipo')) ??
+    // Whoever chose as a new client and then said who they are goes on with the hour they chose.
+    (me && search.has('hora') ? (usualType ?? eventTypes[0]) : undefined)
 
   if (!eventType) {
     return (
       <section class="card narrow">
-        {portrait ? (
-          <div class="hello">
-            <img src={`/brand/${portrait}`} alt="" width="72" height="72" />
-            <div>
-              <Title>{title}</Title>
-              {intro}
-            </div>
-          </div>
-        ) : (
-          <>
-            <Title>{title}</Title>
-            {intro}
-          </>
-        )}
-        {!me && <BeenHere onEnter={() => go({ entrar: '1' })} />}
+        <Title>{title}</Title>
+        {intro}
         {usualType && (
           <>
             <UsualTime
@@ -130,7 +133,7 @@ export function BookingFlow({
               timeZone={timeZone}
               onPick={(at) => go({ tipo: usualType.slug, hora: String(at) })}
             />
-            <h2>Otra hora</h2>
+            <h2>Otra hora u otra cita</h2>
           </>
         )}
         <ul class="types">
@@ -141,11 +144,12 @@ export function BookingFlow({
                 <span class="facts">
                   {type.durationMin} minutos{type.price && ` · ${type.price}`}
                 </span>
-                {type.description && <span>{type.description}</span>}
+                {type.description && !me?.person && <span>{type.description}</span>}
               </button>
             </li>
           ))}
         </ul>
+        {!me && <BeenHere onEnter={() => go({ entrar: '1' })} />}
         {after}
       </section>
     )
@@ -173,7 +177,11 @@ export function BookingFlow({
           maxDaysAhead={eventType.maxDaysAhead}
           timeZone={timeZone}
           onTimeZone={setTimeZone}
-          onPick={(at) => go({ hora: String(at) })}
+          picked={picked}
+          onPick={(at) => {
+            setPicked(at)
+            go({ hora: String(at) })
+          }}
         />
       </section>
     )
@@ -207,51 +215,38 @@ export function BookingFlow({
 
 /** What saves typing the form, before the form. */
 function Shortcuts({ onEnter }: { onEnter: () => void }) {
-  if (personFromGoogle()) {
-    return <Notice>Trajimos tu nombre y tu correo de Google. Completa lo que falta.</Notice>
-  }
+  if (personFromGoogle()) return null
   return (
     <div class="shortcuts">
       {googleWorksHere && <GoogleButton who="client" />}
-      <Button onClick={onEnter}>Ya he reservado antes</Button>
+      <BeenHere onEnter={onEnter} />
       <p class="or">o escribe tus datos</p>
     </div>
   )
 }
 
 function Done({ result, remembered }: { result: Result | null; remembered: boolean }) {
-  const [later, setLater] = useState(false)
   const { texts, whatNext } = project.settings
   const whatsapp = whatsappUrl()
   const next = result && whatNext[result.eventType.slug]
-  const after = (
-    <>
-      {next && (
-        <section class="next">
-          <h2>{next.title}</h2>
-          <ol>
-            {next.steps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {texts.afterBooking && <p>{texts.afterBooking}</p>}
-    </>
-  )
   if (result?.answer.outcome === 'booked') {
     return (
       <section class="card narrow">
         <Title>Tu cita está confirmada</Title>
         <AppointmentCard appointment={result.answer.appointment} />
-        <p>También te llega un correo con el enlace de la videollamada.</p>
-        {!remembered && !later && <RememberMe onNo={() => setLater(true)} />}
-        {after}
-        <p class="actions">
-          <a class="button secondary" href="/citas">
-            Ver mis citas
-          </a>
-        </p>
+        <p>También te llega un correo con el enlace.</p>
+        {next && (
+          <section class="next">
+            <h2>{next.title}</h2>
+            <ol>
+              {next.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {texts.afterBooking && <p>{texts.afterBooking}</p>}
+        {!remembered && <RememberMe />}
       </section>
     )
   }
@@ -260,17 +255,16 @@ function Done({ result, remembered }: { result: Result | null; remembered: boole
     <section class="card narrow">
       <Title>Revisa tu correo</Title>
       <p>
-        La respuesta va en camino a {result ? <strong>{result.email}</strong> : 'tu correo'}. Ahí
-        está tu cita, con el enlace de la videollamada y cómo cambiarla.
+        Te llega un mensaje a {result ? <strong>{result.email}</strong> : 'tu correo'} con el enlace
+        de la videollamada. Con ese mensaje queda confirmada tu cita.
       </p>
-      {result && <Summary {...result} label="Elegiste" />}
-      {after}
+      {result && <Summary {...result} label="Pediste" />}
       <p class="facts">
-        ¿No llega en unos minutos? Mira en correo no deseado.
+        ¿No lo ves en unos minutos? Búscalo en correo no deseado.
         {whatsapp && (
           <>
             {' '}
-            Si escribiste mal tu correo,{' '}
+            Si ese no es tu correo,{' '}
             <a href={whatsapp} target="_blank" rel="noreferrer">
               {whatsappWords}
             </a>

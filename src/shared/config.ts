@@ -80,8 +80,6 @@ export const ProjectSettingsSchema = z.strictObject({
     discreetName: z.string().min(1).max(80),
     /** An .svg, .png or .webp beside the configuration file. */
     logo: z.string().optional(),
-    /** A .jpg, .png or .webp of the professional, for the first page and the signature. */
-    portrait: z.string().optional(),
     /** Where the site is. The name on every page leads there. */
     url: httpsUrl.optional(),
     colors: z.strictObject({
@@ -90,8 +88,6 @@ export const ProjectSettingsSchema = z.strictObject({
       background: color,
       surface: color,
       text: color,
-      /** For small details, such as the numbers of a list. Without it, the primary. */
-      accent: color.optional(),
     }),
     fonts: z
       .strictObject({ heading: FontSchema.optional(), body: FontSchema.optional() })
@@ -135,8 +131,13 @@ export const ProjectSettingsSchema = z.strictObject({
   emergency: z
     .strictObject({
       text: z.string().min(1).max(300),
-      /** The numbers the text names, each with its own link to call. */
-      phones: z.array(z.string().min(2).max(30)).max(3).default([]),
+      /** Where to call, each with its own button. */
+      phones: z
+        .array(
+          z.strictObject({ label: z.string().min(1).max(40), number: z.string().min(2).max(30) }),
+        )
+        .max(3)
+        .default([]),
     })
     .optional(),
   privacy: z.strictObject({

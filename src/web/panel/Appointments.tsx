@@ -5,7 +5,7 @@ import { call } from '../api.ts'
 import { locale } from '../project.ts'
 import { Button, Loading, LoadFailed, Notice, Title, useAction, useLoad } from '../ui/controls.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
-import { joinKind } from '../booking/AppointmentCard.tsx'
+import { isSoon } from '../booking/AppointmentCard.tsx'
 import type { PanelProps } from './Panel.tsx'
 
 const CANCELED_BY = {
@@ -27,9 +27,17 @@ export function Appointments({ state }: PanelProps) {
   )
   const { timeZone } = state.host
   const appointments = list.data?.past === past ? list.data.appointments : null
+  const today = formatDay(Date.now(), timeZone, locale)
   const days = new Map<string, PanelAppointment[]>()
+  const named = (at: number) => {
+    const day = formatDay(at, timeZone, locale)
+    if (day === today) return `Hoy, ${day}`
+    return day === formatDay(Date.now() + 86_400_000, timeZone, locale) ? `Mañana, ${day}` : day
+  }
+  // Without this line, the first day of the list reads as if it were today.
+  if (appointments && !past) days.set(named(Date.now()), [])
   for (const appointment of appointments ?? []) {
-    const day = formatDay(appointment.startsAt, timeZone, locale)
+    const day = named(appointment.startsAt)
     days.set(day, [...(days.get(day) ?? []), appointment])
   }
 
@@ -48,14 +56,13 @@ export function Appointments({ state }: PanelProps) {
       </div>
       {list.error && <LoadFailed error={list.error} retry={list.reload} />}
       {!list.error && !appointments && <Loading />}
-      {appointments?.length === 0 && (
-        <p class="card">
-          {past ? 'No hay citas en los últimos 90 días.' : 'No hay citas próximas.'}
-        </p>
+      {past && appointments?.length === 0 && (
+        <p class="card">No hay citas en los últimos 90 días.</p>
       )}
       {[...days].map(([day, ofDay]) => (
         <div key={day} class="day">
           <h2>{day}</h2>
+          {ofDay.length === 0 && <p>No tienes citas.</p>}
           {ofDay.map((appointment) => (
             <Appointment
               key={appointment.id}
@@ -99,6 +106,16 @@ function Appointment({
       reload()
     })
   const canceled = a.status === 'canceled'
+  const join = a.meetUrl && (
+    <a
+      class={`button ${isSoon(a.startsAt) ? 'primary' : 'link'}`}
+      href={a.meetUrl}
+      target="_blank"
+      rel="noreferrer"
+    >
+      Videollamada
+    </a>
+  )
   const maxDaysAhead =
     state.eventTypes.find((type) => type.name === a.eventType)?.maxDaysAhead ?? 30
 
@@ -121,7 +138,7 @@ function Appointment({
           <li>
             <a href={`mailto:${a.person.email}`}>{a.person.email}</a>
           </li>
-          {a.person.companionEmail && <li>También invita a {a.person.companionEmail}</li>}
+          {a.person.companionEmail && <li>Invitó a {a.person.companionEmail}</li>}
         </ul>
       )}
 
@@ -129,20 +146,12 @@ function Appointment({
         <p class="actions">
           {!canceled && !past && (
             <>
-              {a.meetUrl && (
-                <a
-                  class={`button ${joinKind(a.startsAt)}`}
-                  href={a.meetUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Videollamada
-                </a>
-              )}
+              {isSoon(a.startsAt) && join}
               <Button onClick={() => setStep('move')}>Mover</Button>
               <Button kind="link" onClick={() => setStep('cancel')}>
                 Cancelar
               </Button>
+              {!isSoon(a.startsAt) && join}
             </>
           )}
           {a.contactId && (past || canceled) && (
@@ -155,8 +164,8 @@ function Appointment({
 
       {step === 'cancel' && (
         <Confirm
-          text={`¿Cancelar esta cita? ${a.person ? 'Le avisamos por correo.' : ''}`}
-          action="Sí, cancelar"
+          text={`¿Cancelar esta cita? ${a.person ? 'Le llega un aviso por correo.' : ''}`}
+          action="Sí, cancelar la cita"
           busy={busy}
           onYes={() => void act(`/appointments/${a.id}/cancel`)}
           onNo={close}
@@ -164,7 +173,7 @@ function Appointment({
       )}
       {step === 'erase' && (
         <Confirm
-          text="¿Borrar nombre, correo y celular de esta persona, en todas sus citas? No se puede deshacer."
+          text="¿Borrar nombre, correo y celular de esta persona en todas sus citas? No se puede deshacer. En Google Calendar las borras tú."
           action="Sí, borrar"
           busy={busy}
           onYes={() => void act(`/contacts/${a.contactId}/erase`)}
@@ -186,13 +195,13 @@ function Appointment({
             onPick={setTarget}
           />
           <p class="actions">
-            <Button onClick={close}>No mover</Button>
+            <Button onClick={close}>Dejarla como está</Button>
           </p>
         </>
       )}
       {step === 'move' && target !== null && (
         <Confirm
-          text={`¿Mover la cita al ${formatDay(target, timeZone, locale)}, ${time(target)}? Le avisamos por correo.`}
+          text={`¿Mover la cita al ${formatDay(target, timeZone, locale)}, ${time(target)}? Le llega un aviso por correo.`}
           action="Mover la cita"
           kind="primary"
           busy={busy}

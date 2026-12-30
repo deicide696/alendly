@@ -11,7 +11,7 @@ test('la profesional ve una cita, la mueve, la cancela y borra los datos', async
 
   await card.getByRole('button', { name: 'Mover' }).click()
   const time = await pickTime(page, 2)
-  await nextMail('panel@example.com', /cambió/, () =>
+  await nextMail('panel@example.com', /^Nueva hora: /, () =>
     card.getByRole('button', { name: 'Mover la cita' }).click(),
   )
   await expect(card.locator('.when')).toContainText(time)
@@ -47,9 +47,9 @@ test('un día cerrado deja de ofrecerse', async ({ page }) => {
 
   await page.goto('/panel#horario')
   await page.getByLabel('Fecha').fill(date)
-  await page.getByRole('button', { name: 'Agregar día' }).click()
+  await page.getByRole('button', { name: 'Cerrar este día' }).click()
   await page.getByRole('button', { name: 'Guardar horario' }).click()
-  await expect(page.getByText('Guardamos tu horario.')).toBeVisible()
+  await expect(page.getByText('Horario guardado.')).toBeVisible()
 
   await page.goto('/?tipo=primera-cita')
   await seeMonth()

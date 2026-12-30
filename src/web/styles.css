@@ -8,7 +8,6 @@
   --edge: color-mix(in srgb, var(--text) 55%, var(--surface));
   --tint: color-mix(in srgb, var(--primary) 9%, var(--surface));
   --danger: #a3271c;
-  --accent: var(--primary);
   --radius: 10px;
 }
 
@@ -19,6 +18,7 @@
 }
 
 body {
+  overflow-wrap: break-word;
   margin: 0;
   background: var(--background);
   color: var(--text);
@@ -35,6 +35,7 @@ h3 {
   text-wrap: balance;
 }
 h1 {
+  color: var(--primary);
   font-size: 1.625rem;
 }
 h1:focus {
@@ -74,7 +75,7 @@ button {
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--primary) 60%, var(--surface));
+  outline: 3px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -85,7 +86,7 @@ button {
   flex-direction: column;
   gap: 20px;
   min-height: 100dvh;
-  max-width: 820px;
+  max-width: 652px;
   margin: 0 auto;
   padding: 20px 16px 28px;
 }
@@ -104,9 +105,6 @@ button {
   max-width: 180px;
   object-fit: contain;
 }
-.shell:has(.narrow) {
-  max-width: 572px;
-}
 main {
   flex: 1;
   min-width: 0;
@@ -117,8 +115,21 @@ footer {
   color: color-mix(in srgb, var(--text) 78%, var(--background));
   font-size: 0.875rem;
 }
+.help {
+  display: grid;
+  gap: 8px;
+}
+/* Whoever needs them may be shaking: apart, and as large as any other button. */
 .call {
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
 }
 .links {
   display: flex;
@@ -128,6 +139,7 @@ footer {
 
 .card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 20px 16px;
   border-radius: calc(var(--radius) * 1.6);
@@ -157,30 +169,25 @@ footer {
   gap: 10px 14px;
 }
 
-/* Three in one line, also on a small phone. */
 .appointment .actions .button {
   padding-inline: 14px;
 }
 .appointment .actions .link {
   padding-inline: 0;
 }
+/* A frame for each, so that nobody cancels the one beside. */
+.list .appointment {
+  padding: 16px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+}
+.list .summary {
+  padding: 0;
+  background: none;
+}
 
 /* Who the person is going to meet, and what comes next */
 
-.hello {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.hello > div {
-  display: grid;
-  gap: 6px;
-}
-.hello img {
-  border-radius: 50%;
-  object-fit: cover;
-}
 .next {
   display: grid;
   gap: 12px;
@@ -197,8 +204,8 @@ footer {
 }
 .next li {
   position: relative;
-  min-height: 28px;
-  padding: 2px 0 0 40px;
+  min-height: 1.75rem;
+  padding: 2px 0 0 2.5rem;
   counter-increment: step;
 }
 .next li::before {
@@ -206,15 +213,14 @@ footer {
   position: absolute;
   top: 0;
   left: 0;
-  width: 28px;
-  height: 28px;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: 50%;
-  background: var(--background);
-  color: var(--primary);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  background: var(--primary);
+  color: var(--on-primary);
   font-weight: 700;
   font-size: 0.875rem;
-  line-height: 28px;
+  line-height: 1.75rem;
   text-align: center;
 }
 .consent {
@@ -239,6 +245,7 @@ footer {
 /* Controls */
 
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -270,6 +277,7 @@ footer {
   background: none;
   color: var(--primary);
   font-weight: 500;
+  text-align: left;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -285,13 +293,25 @@ footer {
   font-family: Roboto, var(--font-system);
   font-weight: 500;
 }
-@media (max-width: 599px) {
-  .button.google {
-    width: 100%;
-  }
+.button.google {
+  width: 100%;
 }
+.button.google svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+/* The spinner goes over the words, so the button keeps its size and nothing moves. */
 .button[aria-busy='true'] {
-  opacity: 0.75;
+  color: transparent;
+}
+.button[aria-busy='true'] .spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: var(--text);
+}
+.button[aria-busy='true']:is(.primary, .danger) .spinner {
+  color: var(--on-primary);
 }
 .button:disabled {
   opacity: 0.5;
@@ -309,6 +329,31 @@ footer {
 }
 .field .hint {
   font-weight: 400;
+}
+.wrong {
+  display: grid;
+  gap: 4px;
+  color: var(--danger);
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+.check + .wrong {
+  margin-top: 6px;
+}
+.checks {
+  display: grid;
+  gap: 4px;
+}
+.checks .check {
+  padding-block: 8px;
+}
+[aria-invalid='true']:not([type='checkbox']) {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+[aria-invalid='true'][type='checkbox'] {
+  outline: 2px solid var(--danger);
+  outline-offset: 1px;
 }
 input:not([type='checkbox']),
 select {
@@ -335,8 +380,8 @@ input.code {
 }
 .check input {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 1.375rem;
+  height: 1.375rem;
   margin: 1px 0 0;
   accent-color: var(--primary);
 }
@@ -347,7 +392,7 @@ input.code {
   justify-items: start;
   padding: 14px 16px;
   border-radius: var(--radius);
-  background: var(--tint);
+  background: var(--background);
 }
 .notice.error {
   background: color-mix(in srgb, var(--danger) 9%, var(--surface));
@@ -419,10 +464,11 @@ input.code {
   gap: 10px;
 }
 .types button {
+  position: relative;
   display: grid;
   gap: 4px;
   width: 100%;
-  padding: 16px;
+  padding: 16px 40px 16px 16px;
   border: 1px solid var(--edge);
   border-radius: var(--radius);
   background: var(--surface);
@@ -431,41 +477,32 @@ input.code {
 .types strong {
   font-size: 1.0625rem;
 }
-/* The way in for whoever comes back, quieter than what everybody came for */
-.been-here {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  padding: 12px 16px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--background);
-  color: var(--primary);
-  text-align: left;
-  position: relative;
-  padding-right: 36px;
-}
-.been-here span {
-  font-size: 0.9375rem;
-}
-.been-here::after {
+.types button::after {
   position: absolute;
   top: 50%;
   right: 16px;
-  font-size: 1.375rem;
+  color: var(--primary);
+  font-size: 1.5rem;
   line-height: 0;
   content: '›';
   content: '›' / '';
 }
-@media (hover: hover) {
-  .been-here:hover {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
+/* The way in for whoever comes back, quieter than what everybody came for */
+.been-here {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  text-align: center;
+}
+.been-here strong {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .shortcuts {
   display: grid;
-  gap: 12px;
+  gap: 8px;
 }
 
 /* The same three dates every week, side by side */
@@ -480,12 +517,12 @@ input.code {
   text-transform: uppercase;
 }
 .usual ul {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
-.usual .time {
-  padding: 0 6px;
+.usual li {
+  flex: 1 0 auto;
 }
 @media (hover: hover) {
   .types button:hover {
@@ -498,13 +535,15 @@ input.code {
 
 .picker {
   display: grid;
-  gap: 24px;
+  gap: 16px;
+}
+.picker > * {
+  min-width: 0;
 }
 .month {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
 }
 .month h2::first-letter,
 .times h2::first-letter,
@@ -528,7 +567,7 @@ input.code {
 }
 .days {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   text-align: center;
 }
@@ -542,13 +581,12 @@ input.code {
   text-decoration: none;
 }
 .days button {
-  aspect-ratio: 1;
-  max-height: 52px;
+  min-height: 42px;
   width: 100%;
   padding: 0;
   border: 0;
   border-radius: var(--radius);
-  background: var(--tint);
+  background: color-mix(in srgb, var(--primary) 14%, var(--background));
   color: var(--primary);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -577,18 +615,20 @@ input.code {
 }
 .times ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.75rem), 1fr));
   gap: 8px;
 }
 .time {
   width: 100%;
   min-height: 46px;
+  padding: 4px 6px;
   border: 1px solid var(--primary);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--primary);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 @media (hover: hover) {
   .time:hover {
@@ -599,6 +639,12 @@ input.code {
 .zone {
   color: var(--muted);
   font-size: 0.875rem;
+}
+.zone span {
+  display: inline-block;
+}
+.zone span::first-letter {
+  text-transform: uppercase;
 }
 .zone .button {
   font-size: inherit;
@@ -628,26 +674,27 @@ input.code {
 
 /* Panel */
 
-.panel {
+.shell.panel {
   max-width: 900px;
 }
 .panel section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .panel main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 16px;
 }
 .tabs {
   display: flex;
-  gap: 4px;
   overflow-x: auto;
   border-bottom: 1px solid color-mix(in srgb, var(--text) 20%, var(--background));
 }
 .tabs a {
-  padding: 10px 12px;
+  padding: 10px 8px;
   border-bottom: 3px solid transparent;
   color: var(--text);
   text-decoration: none;
@@ -705,6 +752,10 @@ input.code {
   border: 0;
   border-bottom: 1px solid var(--line);
 }
+.hours:last-child {
+  padding: 0;
+  border: 0;
+}
 .hours legend {
   padding: 0;
   font-weight: 600;
@@ -714,18 +765,22 @@ input.code {
 }
 .hours > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
 }
 .range {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  max-width: 340px;
 }
 .range input:not([type='checkbox']) {
   min-width: 0;
-  flex: 0 1 150px;
-  padding-inline: 10px;
+  flex: 1 1 5.5rem;
+  padding-inline: 8px;
 }
 .remove {
   flex: none;
@@ -756,12 +811,13 @@ summary .facts {
 .card form.inline,
 .copy {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
   gap: 10px;
 }
 .inline .field,
 .copy .field {
-  flex: 1;
+  flex: 1 1 9.5rem;
   min-width: 0;
 }
 .grid {
@@ -771,13 +827,17 @@ summary .facts {
 .grid .field {
   align-content: end;
 }
+.more .grid {
+  margin-top: 16px;
+}
+.more summary {
+  color: var(--primary);
+  font-weight: 500;
+}
+/* What was changed is far above: this stays in sight, with its answer. */
 .save {
   display: grid;
   gap: 12px;
-  justify-items: start;
-}
-/* The button is far below what was changed. */
-.save.pending {
   position: sticky;
   bottom: 0;
   margin: 0 -16px;
@@ -790,22 +850,32 @@ summary .facts {
 .card form > .button.primary {
   justify-self: start;
 }
+.narrow > .button:not(.link),
+.narrow form > .button.primary {
+  justify-self: stretch;
+}
 
 @media (max-width: 599px) {
-  .appointment .button.primary {
-    flex: 1 1 100%;
+  .shell {
+    gap: 14px;
+    padding-top: 12px;
   }
-  .narrow > .button:not(.link),
-  .narrow form > .button.primary {
-    justify-self: stretch;
+  .card > .row:first-child {
+    margin-top: -10px;
+  }
+  .narrow .actions > .button:not(.link) {
+    flex: 1 1 auto;
+  }
+  .range input::-webkit-calendar-picker-indicator {
+    display: none;
   }
 }
 @media (min-width: 600px) {
   .shell {
     padding: 32px 24px;
   }
-  .shell:has(.narrow) {
-    max-width: 588px;
+  .tabs a {
+    padding-inline: 12px;
   }
   .card {
     padding: 28px;
@@ -814,9 +884,28 @@ summary .facts {
     grid-template-columns: 1fr 1fr;
   }
 }
-@media (min-width: 760px) {
+@media (min-width: 680px) {
   .picker {
-    grid-template-columns: 1.15fr 1fr;
-    gap: 36px;
+    grid-template-columns: 304px 1fr;
+    gap: 28px;
+  }
+  .times > h2 {
+    padding-block: 11px;
+  }
+}
+@media (min-width: 760px) {
+  .panel .card.appointment {
+    grid-template-columns: 1fr auto;
+  }
+  .panel .card.appointment > * {
+    grid-column: 1;
+  }
+  .panel .card.appointment > .actions {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: center;
+  }
+  .panel .card.appointment > :is(.confirm, .picker, .notice) {
+    grid-column: 1 / -1;
   }
 }

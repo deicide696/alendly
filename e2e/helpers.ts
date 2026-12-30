@@ -37,10 +37,10 @@ export async function asGoogle(page: Page, name: string): Promise<void> {
 export async function signIn(page: Page, email: string, to = email): Promise<void> {
   await page.getByRole('textbox', { name: 'Correo o celular' }).fill(to)
   const mail = await nextMail(email, /es tu código/, () =>
-    page.getByRole('button', { name: 'Enviarme un código' }).click(),
+    page.getByRole('button', { name: 'Enviar código' }).click(),
   )
+  // The sixth digit is enough to enter.
   await page.getByRole('textbox', { name: 'Código' }).fill(mail.subject.split(' ')[0]!)
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
 }
 
 export async function pickTime(page: Page, index = 0): Promise<string> {
@@ -58,11 +58,11 @@ export async function bookAsNew(
   await page.goto('/')
   await page.getByRole('button', { name: /Primera cita/ }).click()
   const time = await pickTime(page)
-  await page.getByRole('textbox', { name: 'Nombre', exact: true }).fill('Marta Prueba')
-  await page.getByRole('textbox', { name: 'Correo' }).fill(email)
-  await page.getByRole('textbox', { name: 'Celular' }).fill(phone)
+  await page.getByRole('textbox', { name: 'Tu nombre' }).fill('Marta Prueba')
+  await page.getByRole('textbox', { name: 'Tu correo' }).fill(email)
+  await page.getByRole('textbox', { name: 'Tu celular' }).fill(phone)
   await page.getByRole('checkbox', { name: /^Autorizo/ }).check()
-  const mail = await nextMail(email, /^Tu cita con/, () =>
+  const mail = await nextMail(email, /^Tu cita: /, () =>
     page.getByRole('button', { name: 'Reservar cita' }).click(),
   )
   await expect(page.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible()
