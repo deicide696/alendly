@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { codeOf, textOf } from '../api.ts'
 
 export function Notice({
@@ -194,10 +194,16 @@ export function useLoad<T>(
 
 /** It tries again by itself as soon as there is a connection. */
 export function LoadFailed({ error, retry }: { error: unknown; retry: () => void }) {
-  useEffect(() => {
-    addEventListener('online', retry)
-    return () => removeEventListener('online', retry)
-  })
+  // Not at once: a phone says that it is online a little before it can reach anything.
+  useLayoutEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const soon = () => (timer = setTimeout(retry, 500))
+    addEventListener('online', soon)
+    return () => {
+      clearTimeout(timer)
+      removeEventListener('online', soon)
+    }
+  }, [])
   return (
     <Notice kind="error">
       <p>{textOf(error)}</p>
