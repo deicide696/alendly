@@ -43,11 +43,29 @@ export async function signIn(page: Page, email: string, to = email): Promise<voi
   await page.getByRole('textbox', { name: 'Código' }).fill(mail.subject.split(' ')[0]!)
 }
 
+/**
+ * Free hours counted from the first one there is, day after day: late in the afternoon, or once the
+ * other tests have booked theirs, the first day may have one or two left.
+ */
 export async function pickTime(page: Page, index = 0): Promise<string> {
-  const time = page.locator('.times li button').nth(index)
-  const text = await time.innerText()
-  await time.click()
-  return text
+  const times = page.locator('.times li button')
+  await expect(times).not.toHaveCount(0)
+  for (let left = index; ;) {
+    const count = await times.count()
+    if (left < count) {
+      const text = await times.nth(left).innerText()
+      await times.nth(left).click()
+      return text
+    }
+    left -= count
+    const nextDay = page.locator('.days button[aria-pressed="true"] ~ button:enabled').first()
+    if ((await nextDay.count()) === 0) {
+      await page.getByRole('button', { name: 'Mes siguiente' }).click()
+    } else {
+      await nextDay.click()
+    }
+    await expect(times).not.toHaveCount(0)
+  }
 }
 
 export async function bookAsNew(
