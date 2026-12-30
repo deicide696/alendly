@@ -47,7 +47,7 @@ test('al volver la conexión, sigue sola', async ({ page, context }) => {
 
 test('si la comprobación de Cloudflare no carga la primera vez, igual se puede reservar', async ({
   page,
-}) => {
+}, { repeatEachIndex }) => {
   await page.route('/', async (route) => {
     const response = await route.fetch()
     const body = await response.text()
@@ -70,7 +70,7 @@ test('si la comprobación de Cloudflare no carga la primera vez, igual se puede 
         }),
   )
 
-  const email = 'conexion@example.com'
+  const email = `conexion${repeatEachIndex}@example.com`
   await page.goto('/')
   await page.getByRole('button', { name: /Primera cita/ }).click()
   await pickTime(page)
