@@ -38,6 +38,8 @@ export function BookingFlow({
     (signal) =>
       call<{ eventTypes: PublicEventType[] }>('/event-types', { privateToken }, { signal }),
     [privateToken],
+    // The public ones came with the page.
+    privateToken || !project.eventTypes ? undefined : { eventTypes: project.eventTypes },
   )
 
   const entering = search.has('entrar')

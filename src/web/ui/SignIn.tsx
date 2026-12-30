@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { CODE_DIGITS } from '../../shared/api.ts'
+import { CODE_DIGITS, type MeAnswer } from '../../shared/api.ts'
 import { call } from '../api.ts'
 import { personFromGoogle } from '../google.ts'
 import { Back, Button, Field, Notice, Title, useAction } from './controls.tsx'
@@ -16,7 +16,7 @@ export function SignIn({
 }: {
   title: string
   children?: ComponentChildren
-  onDone: () => void
+  onDone: (me: MeAnswer) => void
   onBack?: () => void
 }) {
   const [google] = useState(personFromGoogle)
@@ -35,8 +35,8 @@ export function SignIn({
     })
   const verify = () =>
     run(async () => {
-      await call('/access/verify', { id: asked, code })
-      onDone()
+      const { me } = await call<{ me: MeAnswer }>('/access/verify', { id: asked, code })
+      onDone(me)
     })
 
   return (

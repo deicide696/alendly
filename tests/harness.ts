@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { FakeServices } from '../src/dev/fake-services.ts'
+import type { PublicProject } from '../src/shared/api.ts'
 import { createApp } from '../src/worker/app.ts'
 import type { Database } from '../src/worker/db/client.ts'
 import type { Env } from '../src/worker/env.ts'
@@ -37,6 +39,8 @@ export interface Answer {
   headers: Headers
 }
 
+const PAGE = readFileSync('index.html', 'utf8')
+
 /** A whole Alendly over a real Postgres, with the example professional and a clock of its own. */
 export async function createWorld(options: { connected?: boolean } = {}): Promise<World> {
   const { db, workerUrl, backupUrl } = await openDatabase()
@@ -46,6 +50,7 @@ export async function createWorld(options: { connected?: boolean } = {}): Promis
   const runtime = createRuntime({ fetch: fake.fetch, now: () => clock.now })
   const env: Env = {
     HYPERDRIVE: { connectionString: workerUrl },
+    ASSETS: { fetch: async () => new Response(PAGE) },
     ENVIRONMENT: 'development',
     DEV_SERVICES_ORIGIN: 'http://fake',
     DEFAULT_PROJECT: 'ejemplo',
@@ -106,6 +111,19 @@ export async function createWorld(options: { connected?: boolean } = {}): Promis
   return world
 }
 
+/** What a page brings written inside, for whoever comes with those cookies. */
+export async function openPage(
+  w: World,
+  path = '/',
+  headers: Record<string, string> = {},
+): Promise<{ project: PublicProject; headers: Headers }> {
+  const page = await w.api(path, undefined, { headers })
+  return {
+    project: JSON.parse(page.body.match(/id="project">(.*?)<\/script>/)[1]),
+    headers: page.headers,
+  }
+}
+
 /** The trip to Google and back, as one of the people of the fake one. */
 export async function googleSignIn(
   w: World,
@@ -134,7 +152,7 @@ export async function signInClient(
 }
 
 /** What the browser would send back after that answer. */
-export function cookies(answer: Answer): Record<string, string> {
+export function cookies(answer: { headers: Headers }): Record<string, string> {
   const kept = answer.headers
     .getSetCookie()
     .filter((cookie) => !/max-age=0/i.test(cookie))

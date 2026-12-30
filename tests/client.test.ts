@@ -5,6 +5,7 @@ import {
   bookingBody,
   createWorld,
   lastCode,
+  openPage,
   signInClient,
   signInHost,
   type World,
@@ -124,8 +125,8 @@ describe('coming back', () => {
     expect(noCode.body.error).toBe('session_expired')
 
     const headers = await signInClient(w, EMAIL)
-    const me = await w.api('/api/me', undefined, { headers })
-    expect(me.body).toMatchObject({ person: { name: 'Marta Prueba' }, needsConsent: false })
+    const { me } = (await openPage(w, '/privado', headers)).project
+    expect(me).toMatchObject({ person: { name: 'Marta Prueba' }, needsConsent: false })
     const booked = await w.api(
       '/api/bookings',
       { ...request, idempotencyKey: crypto.randomUUID() },
@@ -147,8 +148,8 @@ describe('coming back', () => {
       { headers },
     )
     expect(unauthorized.body.error).toBe('consent_missing')
-    const after = await w.api('/api/me', undefined, { headers })
-    expect(after.body.appointments).toHaveLength(2)
+    const after = await openPage(w, '/privado', headers)
+    expect(after.project.me?.appointments).toHaveLength(2)
   })
 
   test('up to four appointments ahead, and then it says why not', async () => {
@@ -178,7 +179,7 @@ describe('coming back', () => {
     const person = { name: 'Otra', email: 'otra@example.com', phone: '3000000002' }
     const typed = await w.api('/api/bookings', bookingBody({ person }), { headers })
     expect(typed.body).toEqual({ outcome: 'sent' })
-    expect((await w.api('/api/me', undefined, { headers })).body.appointments).toHaveLength(0)
+    expect((await openPage(w, '/', headers)).project.me?.appointments).toHaveLength(0)
     const inPrivate = bookingBody({ eventType: 'seguimiento', privateToken: door, person })
     expect((await w.api('/api/bookings', inPrivate, { headers })).status).toBe(401)
   })
@@ -211,7 +212,7 @@ describe('coming back', () => {
   test('a session ends after an hour', async () => {
     const headers = await signInClient(w, EMAIL)
     w.clock.now += 60 * MIN
-    expect((await w.api('/api/me', undefined, { headers })).body.error).toBe('session_expired')
+    expect((await openPage(w, '/', headers)).project.me).toBeNull()
   })
 })
 

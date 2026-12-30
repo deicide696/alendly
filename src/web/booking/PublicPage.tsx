@@ -1,5 +1,4 @@
 import { project } from '../project.ts'
-import { Loading } from '../ui/controls.tsx'
 import { BookingFlow } from './BookingFlow.tsx'
 import { NotMe } from './ThisDevice.tsx'
 import { useVisitor } from './visitor.ts'
@@ -7,7 +6,6 @@ import { useVisitor } from './visitor.ts'
 /** For whoever comes for the first time, and for whoever comes back without the private link. */
 export function PublicPage() {
   const visitor = useVisitor()
-  if (visitor.loading) return <Loading />
   const { me } = visitor
   return (
     <BookingFlow

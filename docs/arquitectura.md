@@ -8,6 +8,8 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/shared`            | Lo que usan el navegador y el Worker: el formato de la configuración (`config.ts`), el cálculo de cupos (`slots.ts`) y los tipos de la API (`api.ts`) |
 | `src/worker/routes`     | Rutas públicas, de mis citas, de la entrada (`access.ts`), del panel y de la conexión con Google Calendar                                             |
+| `src/worker/page.ts`    | La página, que sale del Worker con la marca, los tipos de cita y quién vuelve ya escritos en ella                                                     |
+| `src/worker/answers.ts` | Lo que un cliente alcanza a ver de un tipo de cita, de su cita y de sí mismo                                                                          |
 | `src/worker/visitor.ts` | La sesión de quien reserva, en una cookie, y cuándo se acaba                                                                                          |
 | `src/worker/db`         | Todas las consultas a la base. Reservar, mover y cancelar son una sola transacción cada una                                                           |
 | `src/worker/google`     | Conexión OAuth, horas ocupadas y eventos con Meet, sin librerías de Google                                                                            |
@@ -43,17 +45,18 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 | Ruta                                               | Para qué                                                                      |
 | -------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `POST /api/event-types`                            | Tipos de cita de la entrada pública, o de la privada con su enlace            |
-| `POST /api/slots`                                  | Los cupos de un mes, agrupados por el día del cliente                         |
+| `POST /api/slots`                                  | Los cupos de un mes y del siguiente, agrupados por el día del cliente         |
 | `POST /api/bookings`                               | Reservar                                                                      |
 | `POST /api/google/sign-in`, `/finish`              | Entrar con Google, quien reserva o el profesional                             |
 | `POST /api/access/code`, `POST /api/access/verify` | Pedir un código con el correo o el celular, y cambiarlo por una sesión        |
-| `GET /api/me`                                      | Quién es, con su correo y su celular tapados, y sus citas                     |
 | `POST /api/me/remember`, `/forget`                 | Recordar a la persona en este dispositivo, u olvidarla en este o en todos     |
 | `POST /api/manage`, `/move`, `/cancel`             | Ver, mover o cancelar una cita con el enlace del correo                       |
 | `/api/panel/*`                                     | Citas, horario, tipos de cita, enlace privado, calendarios y borrado de datos |
 | `/api/google/start`, `/api/google/callback`        | Conectar Google Calendar                                                      |
 
 Leer tipos de cita y cupos es `POST` porque la petición puede llevar el código de un enlace, y en la dirección quedaría escrito en los registros.
+
+Entrar con Google o con un código responde quién es la persona, con su correo y su celular tapados, y sus citas. A quien vuelve con la sesión abierta, eso le llega escrito en la página.
 
 Páginas: `/` (nuevos), `/privado#…` (quienes ya son clientes), `/citas`, `/cita#…`, `/panel` y `/entrar`, donde Google devuelve a la persona. Lo que va después de `#` no llega al servidor ni a sus registros.
 
@@ -82,3 +85,4 @@ Páginas: `/` (nuevos), `/privado#…` (quienes ya son clientes), `/citas`, `/ci
 15. **Recordar es una decisión de la persona.** La sesión dura una hora. Con la cita ya confirmada, la página pregunta si la recuerda en ese dispositivo: son 90 días, que se renuevan con cada visita. La sesión va en una cookie cifrada que ningún código de la página puede leer. Olvidar un dispositivo borra la suya; salir de todos, o borrar los datos de la persona, deja sin valor las demás.
 16. **Al panel solo se entra con Google.** No hay contraseña ni código que robar, y la verificación en dos pasos es la que tenga la cuenta. Las cuentas habilitadas están en el archivo de configuración, no en el panel, y se revisan en cada petición. La sesión dura doce horas.
 17. **Nada de Google corre en la página.** El botón lleva a Google y Google devuelve a `/entrar`: no hay scripts de terceros. Alendly pide solo el nombre y el correo, no guarda ninguna llave de quien reserva y no recibe ningún permiso sobre su cuenta. Dentro de Instagram o Facebook, donde Google no deja entrar, el botón no aparece.
+18. **Pocos viajes, y ninguno sin límite.** Desde un celular con mala señal se nota cada viaje al servidor. Por eso la página llega con todo lo que necesita para mostrarse, cada consulta de cupos trae dos meses y volver de Google no la carga otra vez. Ninguna respuesta se espera más de 15 segundos, o 30 si cambia algo: después la página lo dice y deja intentar de nuevo, y lo que solo es leer lo intenta sola cuando vuelve la conexión. Volver a enviar la misma reserva no crea otra, porque lleva el mismo identificador.

@@ -1,6 +1,5 @@
 import { Shell } from '../ui/Shell.tsx'
 import { Title } from '../ui/controls.tsx'
-import { EnterPage } from '../ui/EnterPage.tsx'
 import { ManagePage } from './ManagePage.tsx'
 import { MyAppointments } from './MyAppointments.tsx'
 import { PrivatePage } from './PrivatePage.tsx'
@@ -11,11 +10,10 @@ const PAGES: Record<string, () => preact.JSX.Element> = {
   '/privado': PrivatePage,
   '/citas': MyAppointments,
   '/cita': ManagePage,
-  '/entrar': EnterPage,
 }
 
-export function BookingPages() {
-  const Page = PAGES[location.pathname] ?? NotFound
+export function BookingPages({ path }: { path: string }) {
+  const Page = PAGES[path] ?? NotFound
   return (
     <Shell>
       <Page />

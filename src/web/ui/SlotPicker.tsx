@@ -59,11 +59,21 @@ export function SlotPicker({
     picked ? dayOf(picked, timeZone) : null,
   )
   const key = keyOf(month)
+  // Each answer brings two months, so turning the page seldom waits.
+  const [known, setKnown] = useState<Record<string, SlotsAnswer['days']>>({})
+  const days = known[`${timeZone} ${key}`]
   const slots = useLoad(
-    async (signal) => ({ key, days: (await load(key, timeZone, signal)).days }),
+    async (signal) => {
+      if (days) return
+      const all = Object.entries((await load(key, timeZone, signal)).days)
+      const read = [key, keyOf(plus(month, 1))].map((name) => [
+        `${timeZone} ${name}`,
+        Object.fromEntries(all.filter(([date]) => date.startsWith(name))),
+      ])
+      setKnown((now) => ({ ...now, ...Object.fromEntries(read) }))
+    },
     [key, timeZone],
   )
-  const days = slots.data?.key === key ? slots.data.days : undefined
   const day = days && chosen && days[chosen] ? chosen : (days && Object.keys(days)[0]) || null
 
   // At the end of a month there may be nothing left in it: go on to the next one.

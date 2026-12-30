@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks'
 import type { BookingAnswer, BookingRequest, PublicEventType } from '../../shared/api.ts'
-import { call } from '../api.ts'
+import { call, LONG_WAIT } from '../api.ts'
 import { project } from '../project.ts'
 import { Button, Check, Field, Notice, useAction } from '../ui/controls.tsx'
 import { useTurnstile } from '../ui/turnstile.tsx'
@@ -80,7 +80,8 @@ export function DetailsForm({
   const submit = () =>
     run(async () => {
       const turnstileToken = me ? undefined : await turnstile.prove()
-      onDone(await call<BookingAnswer>('/bookings', { ...request, idempotencyKey, turnstileToken }))
+      const body = { ...request, idempotencyKey, turnstileToken }
+      onDone(await call<BookingAnswer>('/bookings', body, { wait: LONG_WAIT }))
     })
 
   return (

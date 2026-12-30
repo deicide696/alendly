@@ -5,7 +5,7 @@ import { GoogleButton } from './GoogleButton.tsx'
 import { Loading, Notice, Title } from './controls.tsx'
 
 /** Where Google sends people back. It finishes and returns to the page they left. */
-export function EnterPage() {
+export function EnterPage({ goTo }: { goTo: (address: string) => void }) {
   const { who, back } = currentTrip()
   const [error, setError] = useState<unknown>()
   useEffect(() => {
@@ -14,8 +14,8 @@ export function EnterPage() {
     const code = answer.get('code')
     history.replaceState(null, '', location.pathname)
     // Whoever said no to Google goes on without it.
-    if (!state || !code) return location.replace(back)
-    finishSignIn({ state, code }).then(() => location.replace(back), setError)
+    if (!state || !code) return goTo(back)
+    finishSignIn({ state, code }).then(() => goTo(back), setError)
   }, [])
 
   if (!error) return <Loading text="Entrando…" />

@@ -1,21 +1,37 @@
-import type { PublicProject } from '../shared/api.ts'
+import type { MeAnswer, PublicEventType, PublicProject } from '../shared/api.ts'
+import { toMe, toPublic } from './answers.ts'
 import { fromBase64, toBase64Url } from './crypto.ts'
+import { listEventTypes } from './db/agenda.ts'
 import { projectFile, type Project } from './db/projects.ts'
+import { ApiError, logError } from './errors.ts'
 import { googleConfigured } from './google/session.ts'
-import type { Ctx } from './http.ts'
-import { hasVisitorCookie } from './visitor.ts'
+import { opensThrough, type Ctx } from './http.ts'
+import { currentVisitor } from './visitor.ts'
 
-/** The page, with the brand and texts of the project already in it: it shows without a flash. */
+/** The pages where somebody books, or gets to from Google. */
+const BOOKING = ['/', '/privado', '/citas', '/entrar']
+
+/**
+ * The page, with all it needs to show itself already in it: the brand and texts of the project,
+ * what it offers and who comes back. No other trip, and no flash.
+ */
 export async function servePage(c: Ctx): Promise<Response> {
   const project = c.get('project')
-  const asset = await c.env.ASSETS!.fetch(new URL('/index.html', c.req.url))
+  const books = BOOKING.includes(c.req.path)
+  const [asset, eventTypes, me] = await Promise.all([
+    c.env.ASSETS!.fetch(new URL('/index.html', c.req.url)),
+    books ? publicEventTypes(c) : null,
+    books ? whoComesBack(c) : null,
+  ])
   const nonce = toBase64Url(crypto.getRandomValues(new Uint8Array(16)))
+  const { mail: _, ...settings } = project.settings
   const data: PublicProject = {
     slug: project.slug,
-    settings: project.settings,
+    settings,
     turnstileSiteKey: c.env.TURNSTILE_SITE_KEY || null,
     google: googleConfigured(c.get('s')),
-    visitor: hasVisitorCookie(c),
+    eventTypes,
+    me,
   }
   const html = (await asset.text())
     .replace('<html lang="es">', () => `<html lang="${escape(project.settings.locale)}">`)
@@ -27,29 +43,67 @@ export async function servePage(c: Ctx): Promise<Response> {
     .replace(
       '</head>',
       () =>
+        head(project) +
         `<style nonce="${nonce}">${brandCss(project)}</style>` +
         // "<" is the only character that could close the element from inside.
         `<script type="application/json" id="project">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script></head>`,
     )
-  return new Response(c.req.method === 'HEAD' ? null : html, {
-    status: 200,
-    headers: {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'no-store',
-      'content-security-policy': [
-        "default-src 'none'",
-        "script-src 'self' https://challenges.cloudflare.com",
-        `style-src 'self' 'nonce-${nonce}'`,
-        "img-src 'self' data:",
-        "font-src 'self'",
-        "connect-src 'self'",
-        'frame-src https://challenges.cloudflare.com',
-        "form-action 'self'",
-        "base-uri 'none'",
-        "frame-ancestors 'none'",
-      ].join('; '),
-    },
+    .replace('<div id="app"></div>', () => `<div id="app">${waiting(project)}</div>`)
+  // Through the context, because knowing who comes back may write their cookie.
+  return c.body(html, 200, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-security-policy': [
+      "default-src 'none'",
+      "script-src 'self' https://challenges.cloudflare.com",
+      `style-src 'self' 'nonce-${nonce}'`,
+      "img-src 'self' data:",
+      "font-src 'self'",
+      "connect-src 'self'",
+      'frame-src https://challenges.cloudflare.com',
+      "form-action 'self'",
+      "base-uri 'none'",
+      "frame-ancestors 'none'",
+    ].join('; '),
   })
+}
+
+async function publicEventTypes(c: Ctx): Promise<PublicEventType[]> {
+  const types = await listEventTypes(c.get('s').db, c.get('project').id)
+  return types.filter((type) => opensThrough(type, 'public')).map(toPublic)
+}
+
+/** Whatever fails here, the page is still good for somebody who comes for the first time. */
+async function whoComesBack(c: Ctx): Promise<MeAnswer | null> {
+  try {
+    const visitor = await currentVisitor(c)
+    return visitor && (await toMe(c, visitor))
+  } catch (error) {
+    if (!(error instanceof ApiError)) logError('visitor', error)
+    return null
+  }
+}
+
+/** The icon of the tab, the colour of the browser and what a chat shows of the link. */
+function head({ settings: { brand } }: Project): string {
+  const meta = [
+    // The discreet name, because somebody else may look at that chat.
+    ['property="og:title"', `Agenda de ${brand.discreetName}`],
+    ['property="og:description"', 'Elige el día y la hora de tu cita.'],
+    ['name="theme-color"', brand.colors.background],
+  ].map(([name, content]) => `<meta ${name} content="${escape(content!)}">`)
+  if (brand.logo) meta.push(`<link rel="icon" href="/brand/${escape(brand.logo)}">`)
+  return meta.join('')
+}
+
+/** What shows until the script arrives, which on a bad connection takes a while. */
+function waiting({ settings: { brand } }: Project): string {
+  const logo = brand.logo ? `<img src="/brand/${escape(brand.logo)}" alt="" height="44">` : ''
+  return (
+    `<div class="shell"><header class="brand">${logo}<p>${escape(brand.name)}</p></header>` +
+    '<main><p class="loading"><span class="spinner"></span>Cargando…</p>' +
+    '<p class="late">¿Tarda mucho? Revisa tu conexión y recarga la página.</p></main></div>'
+  )
 }
 
 /** What a visitor sees when not even the project can be read, as when the database does not answer. */

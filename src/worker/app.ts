@@ -33,6 +33,8 @@ export function createApp(runtime: Runtime): Hono<App> {
     throw new ApiError(404, 'unknown_route')
   })
   app.get('/brand/:name', serveBrandFile)
+  // Browsers and robots ask for files that are not here, such as /favicon.ico.
+  app.get('/:file{[^/]+\\.[^/]+}', (c) => c.notFound())
   app.get('*', servePage)
 
   app.onError((error, c) => {

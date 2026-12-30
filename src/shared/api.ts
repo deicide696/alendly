@@ -7,12 +7,15 @@ export const CODE_DIGITS = 6
 /** What the page needs before anything else. It travels inside the HTML. */
 export interface PublicProject {
   slug: string
-  settings: ProjectSettings
+  /** Without what only the e-mails use. */
+  settings: Omit<ProjectSettings, 'mail'>
   turnstileSiteKey: string | null
   /** Whether this installation lets people in with Google. */
   google: boolean
-  /** The browser brought the cookie of somebody who proved who they are. It may have ended. */
-  visitor: boolean
+  /** What the public page offers. `null` in the pages that do not offer it. */
+  eventTypes: PublicEventType[] | null
+  /** Somebody who proved who they are in this browser, or whom it remembers. */
+  me: MeAnswer | null
 }
 
 export interface PublicEventType {
@@ -26,7 +29,7 @@ export interface PublicEventType {
   changeNoticeMin: number
 }
 
-/** Slots of a month by the client's own day, in epoch milliseconds. */
+/** Slots of a month and of the next one by the client's own day, in epoch milliseconds. */
 export interface SlotsAnswer {
   days: Record<string, number[]>
 }
@@ -87,7 +90,8 @@ export interface MeAnswer {
 }
 
 export interface GoogleAnswer {
-  signedIn: boolean
+  /** Whoever signed in to book. */
+  me: MeAnswer | null
   /** When Google cannot vouch for the address: it fills in the form, and proves nothing. */
   person: { name: string; email: string } | null
 }

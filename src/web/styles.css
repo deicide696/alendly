@@ -285,6 +285,16 @@ input.code {
     rotate: 1turn;
   }
 }
+/* Said only when the script of the page is still not here. */
+.late {
+  color: var(--muted);
+  animation: late 0s 10s backwards;
+}
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation-duration: 3s;

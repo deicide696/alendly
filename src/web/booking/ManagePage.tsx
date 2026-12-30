@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { MyAppointment, SlotsAnswer } from '../../shared/api.ts'
 import { formatDay, formatTime } from '../../shared/format.ts'
-import { call } from '../api.ts'
+import { call, LONG_WAIT } from '../api.ts'
 import { locale, myTimeZone, whatsappUrl } from '../project.ts'
 import { Button, Loading, LoadFailed, Notice, Title, useAction, useLoad } from '../ui/controls.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
@@ -33,7 +33,11 @@ export function ManagePage() {
 
   const change = (path: string, body: object, text: string) =>
     run(async () => {
-      const answer = await call<{ appointment: MyAppointment }>(path, { token, ...body })
+      const answer = await call<{ appointment: MyAppointment }>(
+        path,
+        { token, ...body },
+        { wait: LONG_WAIT },
+      )
       setChanged({ ...answer, text })
       go({ paso: null, hora: null }, { replace: true })
     })

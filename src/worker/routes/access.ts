@@ -3,6 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import type { GoogleAnswer } from '../../shared/api.ts'
 import { MINUTE } from '../../shared/slots.ts'
+import { toMe } from '../answers.ts'
 import { normalizeEmail, sameText, toBase64Url } from '../crypto.ts'
 import { hostByGoogleAccount } from '../db/agenda.ts'
 import {
@@ -109,8 +110,7 @@ accessRoutes.post('/access/verify', async (c) => {
   if (!address || !(await useAccessCode(s.db, code.id, s.now))) {
     throw new ApiError(401, 'wrong_code')
   }
-  await signInVisitor(c, { email: address })
-  return c.json({ ok: true })
+  return c.json({ me: await toMe(c, await signInVisitor(c, { email: address })) })
 })
 
 accessRoutes.post('/me/remember', async (c) => {
@@ -190,14 +190,14 @@ accessRoutes.post('/google/sign-in/finish', async (c) => {
     if (!host) throw new ApiError(403, 'account_not_allowed')
     if (!account.trusted) throw new ApiError(403, 'account_not_trusted')
     await openHostSession(c, host, account.email)
-    return c.json({ signedIn: true, person: null } satisfies GoogleAnswer)
+    return c.json({ me: null, person: null } satisfies GoogleAnswer)
   }
   if (!account.trusted) {
     const person = { name: account.name, email: account.email }
-    return c.json({ signedIn: false, person } satisfies GoogleAnswer)
+    return c.json({ me: null, person } satisfies GoogleAnswer)
   }
-  await signInVisitor(c, { email: account.email, googleName: account.name })
-  return c.json({ signedIn: true, person: null } satisfies GoogleAnswer)
+  const visitor = await signInVisitor(c, { email: account.email, googleName: account.name })
+  return c.json({ me: await toMe(c, visitor), person: null } satisfies GoogleAnswer)
 })
 
 function tripContext(c: Ctx): string {

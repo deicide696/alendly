@@ -1,6 +1,6 @@
 import type { PublicProject } from '../shared/api.ts'
 
-/** The Worker writes it inside the page: see src/worker/page.ts. */
+/** The Worker writes it inside the page: see src/worker/page.ts. Only `me` changes, on signing in. */
 export const project = JSON.parse(document.getElementById('project')!.textContent!) as PublicProject
 
 export const { locale } = project.settings

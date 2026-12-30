@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { friday, MIN } from './database.ts'
-import { bookAsNew, bookingBody, createWorld, ORIGIN, signInClient, type World } from './harness.ts'
+import {
+  bookAsNew,
+  bookingBody,
+  createWorld,
+  openPage,
+  ORIGIN,
+  signInClient,
+  type World,
+} from './harness.ts'
 
 let w: World
 beforeEach(async () => {
@@ -30,6 +38,15 @@ describe('looking for a time', () => {
     expect(days['2027-01-09']).toBeUndefined() // Saturday
     // Friday opens at 8:00, busy until 10:00.
     expect(days['2027-01-08'][0]).toBe(friday('10:00'))
+  })
+
+  test('answers with the month and the next one, as far as the event type goes', async () => {
+    const december = await slots({ ...january, month: '2026-12' })
+    expect(Object.keys(december)[0]).toBe('2027-01-05')
+    // Thirty days from Monday 4 January, and nothing after.
+    expect(Object.keys(await slots()).at(-1)).toBe('2027-02-02')
+    await w.db`UPDATE alendly.event_types SET max_days_ahead = 200`
+    expect(Object.keys(await slots()).at(-1)).toBe('2027-02-26')
   })
 
   test('refuses what is not a month or a time zone', async () => {
@@ -191,10 +208,8 @@ describe('nobody learns who is a client', () => {
         person: { name: 'Impostor', email: 'marta@example.com', phone: '3009999999' },
       }),
     )
-    const me = await w.api('/api/me', undefined, {
-      headers: await signInClient(w, 'marta@example.com'),
-    })
-    expect(me.body.person).toEqual({ name: 'Marta Prueba', phoneHint: '••• 0001' })
+    const { project } = await openPage(w, '/', await signInClient(w, 'marta@example.com'))
+    expect(project.me?.person).toEqual({ name: 'Marta Prueba', phoneHint: '••• 0001' })
   })
 })
 
@@ -258,7 +273,7 @@ describe('abuse', () => {
 
 describe('the page', () => {
   const html =
-    '<!doctype html><html lang="es"><head><title>Alendly</title><link rel="stylesheet" href="/assets/a.css"></head></html>'
+    '<!doctype html><html lang="es"><head><title>Alendly</title><link rel="stylesheet" href="/assets/a.css"></head><body><div id="app"></div></body></html>'
 
   beforeEach(() => {
     w.env.ASSETS = { fetch: async () => new Response(html) }
@@ -273,6 +288,23 @@ describe('the page', () => {
     )
     expect(headers.get('x-robots-tag')).toBe('noindex')
     expect(headers.get('referrer-policy')).toBe('no-referrer')
+  })
+
+  test('brings what it offers, and nothing of the e-mails', async () => {
+    const { project } = await openPage(w)
+    expect(project.eventTypes?.map((type) => type.slug)).toEqual(['primera-cita', 'cita-para-dos'])
+    expect(project.settings).not.toHaveProperty('mail')
+    expect((await openPage(w, '/panel')).project.eventTypes).toBeNull()
+  })
+
+  test('says whose it is before its script arrives, and discreetly in a chat', async () => {
+    const { body } = await w.api('/')
+    expect(body).toMatch(/<div id="app">.*Laura Ejemplo, asesora.*Cargando/)
+    expect(body).toContain('<meta property="og:title" content="Agenda de Laura Ejemplo">')
+    expect(body).toContain('<link rel="icon" href="/brand/logo.svg">')
+    for (const file of ['/favicon.ico', '/robots.txt']) {
+      expect((await w.api(file)).status).toBe(404)
+    }
   })
 
   test('a text of the project cannot open a tag', async () => {

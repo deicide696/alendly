@@ -1,5 +1,6 @@
 import type { GoogleAnswer } from '../shared/api.ts'
-import { call } from './api.ts'
+import { call, LONG_WAIT } from './api.ts'
+import { project } from './project.ts'
 
 type Who = 'client' | 'host'
 
@@ -31,7 +32,10 @@ export function currentTrip(): { who: Who; back: string } {
 
 /** What Google brought back in the address of /entrar. */
 export async function finishSignIn(answer: { state: string; code: string }): Promise<void> {
-  const { person } = await call<GoogleAnswer>('/google/sign-in/finish', answer)
+  const { me, person } = await call<GoogleAnswer>('/google/sign-in/finish', answer, {
+    wait: LONG_WAIT,
+  })
+  if (me) project.me = me
   if (person) sessionStorage.setItem(PERSON, JSON.stringify(person))
 }
 

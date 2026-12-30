@@ -1,5 +1,5 @@
 import { project } from '../project.ts'
-import { Loading, LoadFailed, Notice, Title } from '../ui/controls.tsx'
+import { Notice, Title } from '../ui/controls.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { BookingFlow } from './BookingFlow.tsx'
 import { AppointmentList } from './MyAppointments.tsx'
@@ -19,8 +19,6 @@ export function PrivatePage() {
       </section>
     )
   }
-  if (visitor.error) return <LoadFailed error={visitor.error} retry={visitor.reload} />
-  if (visitor.loading) return <Loading />
   if (!visitor.me) {
     return (
       <SignIn title="Reserva tu próxima cita" onDone={visitor.signedIn}>

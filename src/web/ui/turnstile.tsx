@@ -8,18 +8,27 @@ interface Turnstile {
   remove(id: string): void
 }
 
+/** How long to wait for Cloudflare, unless the person still has something to click. */
+const WAIT = 15_000
+
 let script: Promise<Turnstile> | undefined
 
 function loadTurnstile(): Promise<Turnstile> {
   script ??= new Promise((resolve, reject) => {
     const element = document.createElement('script')
-    element.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-    element.onload = () => resolve((window as unknown as { turnstile: Turnstile }).turnstile)
-    element.onerror = () => {
+    const fail = () => {
+      clearTimeout(timer)
       script = undefined
       element.remove()
       reject(new CallError('robot_check'))
     }
+    const timer = setTimeout(fail, WAIT)
+    element.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+    element.onload = () => {
+      clearTimeout(timer)
+      resolve((window as unknown as { turnstile: Turnstile }).turnstile)
+    }
+    element.onerror = fail
     document.head.append(element)
   })
   return script
@@ -37,45 +46,49 @@ function nextProof() {
  */
 export function useTurnstile() {
   const box = useRef<HTMLDivElement>(null)
-  const widget = useRef<string | undefined>(undefined)
+  const widget = useRef<{ reset: () => void; remove: () => void } | null>(null)
   const proof = useRef(nextProof())
+  const clicking = useRef(false)
   const siteKey = project.turnstileSiteKey
+
+  /** Draws the check, unless it is there already. */
+  const draw = async () => {
+    const turnstile = await loadTurnstile()
+    if (widget.current || !box.current) return
+    const id = turnstile.render(box.current, {
+      sitekey: siteKey,
+      appearance: 'interaction-only',
+      callback: (token: string) => proof.current.resolve(token),
+      'expired-callback': () => (proof.current = nextProof()),
+      'before-interactive-callback': () => (clicking.current = true),
+      'after-interactive-callback': () => (clicking.current = false),
+    })
+    widget.current = { reset: () => turnstile.reset(id), remove: () => turnstile.remove(id) }
+  }
 
   useEffect(() => {
     if (!siteKey) return
-    let gone = false
-    let turnstile: Turnstile | undefined
-    loadTurnstile().then(
-      (loaded) => {
-        if (gone || !box.current) return
-        turnstile = loaded
-        widget.current = loaded.render(box.current, {
-          sitekey: siteKey,
-          appearance: 'interaction-only',
-          callback: (token: string) => proof.current.resolve(token),
-          'expired-callback': () => (proof.current = nextProof()),
-        })
-      },
-      () => undefined,
-    )
-    return () => {
-      gone = true
-      if (widget.current) turnstile?.remove(widget.current)
-    }
+    // Early, so that the proof is there when it is needed. If it fails, `prove` tries again.
+    draw().catch(() => undefined)
+    return () => widget.current?.remove()
   }, [siteKey])
 
   const prove = async (): Promise<string | undefined> => {
     if (!siteKey) return undefined
-    const turnstile = await loadTurnstile()
-    const token = await Promise.race([
-      proof.current.promise,
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new CallError('robot_check')), 60_000),
-      ),
-    ])
-    proof.current = nextProof()
-    if (widget.current) turnstile.reset(widget.current)
-    return token
+    await draw()
+    let timer: ReturnType<typeof setInterval> | undefined
+    const tooLong = new Promise<never>((_, reject) => {
+      timer = setInterval(() => {
+        if (!clicking.current) reject(new CallError('robot_check'))
+      }, WAIT)
+    })
+    try {
+      return await Promise.race([proof.current.promise, tooLong])
+    } finally {
+      clearInterval(timer)
+      proof.current = nextProof()
+      widget.current?.reset()
+    }
   }
   return { widget: siteKey ? <div ref={box} class="turnstile" /> : null, prove }
 }

@@ -27,22 +27,17 @@ const COOKIE = 'alendly_visitor'
 const VISIT = 60 * MINUTE
 const REMEMBERED = 90 * DAY
 
-/** Whether the browser brings a session, without reading it: it may have ended. */
-export function hasVisitorCookie(c: Ctx): boolean {
-  return getCookie(c, COOKIE) !== undefined
-}
-
 export async function signInVisitor(
   c: Ctx,
-  person: { email: string; googleName?: string },
-): Promise<void> {
+  { email, googleName = null }: { email: string; googleName?: string | null },
+): Promise<Visitor> {
+  const visitor = { email, googleName, remembered: false, contact: await contactOf(c, email) }
   await write(c, {
-    email: person.email,
-    googleName: person.googleName ?? null,
-    contact: tie(await contactOf(c, person.email)),
-    remembered: false,
+    ...visitor,
+    contact: tie(visitor.contact),
     expiresAt: c.get('s').now + VISIT,
   })
+  return visitor
 }
 
 /** `null` when nobody signed in. A session that ended is an error, so that the page says so. */

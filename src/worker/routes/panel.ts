@@ -1,10 +1,9 @@
 import { Hono } from 'hono'
-import { DateTime } from 'luxon'
 import { z } from 'zod'
-import type { PanelAppointment, PanelCalendars, PanelState, SlotsAnswer } from '../../shared/api.ts'
+import type { PanelAppointment, PanelCalendars, PanelState } from '../../shared/api.ts'
 import { EventRulesSchema, OverridesSchema, WeeklySchema } from '../../shared/config.ts'
-import { byClientDay, DAY, isTimeZone } from '../../shared/slots.ts'
-import { availability } from '../availability.ts'
+import { DAY, isTimeZone } from '../../shared/slots.ts'
+import { availability, slotsAhead } from '../availability.ts'
 import {
   connectionOf,
   deleteConnection,
@@ -122,10 +121,7 @@ panelRoutes.post('/appointments/:id/slots', async (c) => {
   const s = c.get('s')
   const booking = await ownBooking(c)
   const eventType = await eventTypeById(s.db, booking.event_type_id)
-  const start = DateTime.fromFormat(body.month, 'yyyy-MM', { zone: body.timeZone })
-  const range = { from: start.toMillis(), to: start.plus({ months: 1 }).toMillis() }
-  const slots = await availability(s, eventType, range, booking, { ignoreNotice: true })
-  return c.json({ days: byClientDay(slots, body.timeZone) } as SlotsAnswer)
+  return c.json(await slotsAhead(s, eventType, body, booking, { ignoreNotice: true }))
 })
 
 panelRoutes.post('/appointments/:id/move', async (c) => {

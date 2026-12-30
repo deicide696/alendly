@@ -1,28 +1,21 @@
 import { Hono } from 'hono'
-import { DateTime } from 'luxon'
 import { z } from 'zod'
-import type {
-  BookingAnswer,
-  MeAnswer,
-  MyAppointment,
-  PublicEventType,
-  SlotsAnswer,
-} from '../../shared/api.ts'
-import { byClientDay, isTimeZone, MINUTE } from '../../shared/slots.ts'
-import { availability } from '../availability.ts'
+import type { BookingAnswer } from '../../shared/api.ts'
+import { isTimeZone, MINUTE } from '../../shared/slots.ts'
+import { canChange, openContact, toAppointment, toPublic } from '../answers.ts'
+import { availability, slotsAhead } from '../availability.ts'
 import { normalizeEmail } from '../crypto.ts'
 import { eventTypeById, listEventTypes, type EventType } from '../db/agenda.ts'
 import {
   book,
   bookingById,
   bookingOfRequest,
-  bookingsOfContact,
   cancel,
   move,
   type Booking,
   type BookingDetails,
 } from '../db/bookings.ts'
-import { hasConsent, type Contact } from '../db/people.ts'
+import { hasConsent } from '../db/people.ts'
 import { ApiError } from '../errors.ts'
 import {
   checkTurnstile,
@@ -35,7 +28,6 @@ import {
   type App,
   type Ctx,
 } from '../http.ts'
-import { openMeeting } from '../jobs.ts'
 import { currentVisitor } from '../visitor.ts'
 import { phoneSchema } from './access.ts'
 
@@ -85,11 +77,7 @@ publicRoutes.post('/slots', async (c) => {
     eventType = await findEventType(c, body.eventType, body.privateToken)
   }
 
-  const start = DateTime.fromFormat(body.month, 'yyyy-MM', { zone: body.timeZone })
-  const range = { from: start.toMillis(), to: start.plus({ months: 1 }).toMillis() }
-  const slots = await availability(s, eventType, range, moving)
-  const answer: SlotsAnswer = { days: byClientDay(slots, body.timeZone) }
-  return c.json(answer)
+  return c.json(await slotsAhead(s, eventType, body, moving))
 })
 
 const BookingSchema = z.object({
@@ -194,63 +182,6 @@ publicRoutes.post('/bookings', async (c) => {
   return c.json(await answerFor(c, result.booking, true))
 })
 
-publicRoutes.get('/me', async (c) => {
-  const visitor = await currentVisitor(c)
-  if (!visitor) throw new ApiError(401, 'session_expired')
-  const s = c.get('s')
-  const project = c.get('project')
-  const { contact } = visitor
-  const [data, consented, bookings, types] = contact
-    ? await Promise.all([
-        openContact(c, contact),
-        hasConsent(s.db, contact.id, project.settings.privacy.consentVersion),
-        bookingsOfContact(s.db, contact.id, s.now),
-        listEventTypes(s.db, project.id),
-      ])
-    : [null, false, [], []]
-  const ahead = bookings.filter((booking) => booking.starts_at > s.now).length
-  const answer: MeAnswer = {
-    emailHint: maskEmail(visitor.email),
-    person: data && {
-      name: data.name,
-      phoneHint: `••• ${data.phone.replaceAll(/\D/g, '').slice(-4)}`,
-    },
-    googleName: visitor.googleName,
-    remembered: visitor.remembered,
-    needsConsent: !consented,
-    canBook: {
-      public: ahead < project.maxFuturePublic,
-      private: ahead < project.maxFuturePrivate,
-    },
-    appointments: await Promise.all(
-      bookings.map((booking) =>
-        toAppointment(
-          c,
-          booking,
-          types.find((type) => type.id === booking.event_type_id)!,
-        ),
-      ),
-    ),
-  }
-  return c.json(answer)
-})
-
-function openContact(c: Ctx, contact: Contact) {
-  return c
-    .get('s')
-    .vault.open<{ name: string; phone: string }>(
-      'contact',
-      `contact:${contact.id}`,
-      contact.data_enc,
-    )
-}
-
-/** Enough to know which of their addresses it is, and useless to anybody else. */
-function maskEmail(address: string): string {
-  const [local = '', domain = ''] = address.split('@')
-  return `${local.slice(0, local.length > 3 ? 2 : 1)}•••@${domain}`
-}
-
 const manageBody = z.object({ token })
 
 publicRoutes.post('/manage', async (c) => {
@@ -304,12 +235,6 @@ async function managed(c: Ctx, manageToken: string): Promise<Booking> {
   return booking
 }
 
-function canChange(booking: Booking, eventType: EventType, now: number): boolean {
-  return (
-    booking.status === 'confirmed' && booking.starts_at - now >= eventType.changeNoticeMin * MINUTE
-  )
-}
-
 function checkChange(booking: Booking, eventType: EventType, now: number): void {
   if (booking.status !== 'confirmed') throw new ApiError(409, 'already_canceled')
   if (!canChange(booking, eventType, now)) throw new ApiError(409, 'too_late')
@@ -330,32 +255,4 @@ async function findEventType(
 async function answerFor(c: Ctx, booking: Booking, verified: boolean): Promise<BookingAnswer> {
   if (!verified || booking.status === 'held') return { outcome: 'sent' }
   return { outcome: 'booked', appointment: await toAppointment(c, booking) }
-}
-
-async function toAppointment(c: Ctx, booking: Booking, known?: EventType): Promise<MyAppointment> {
-  const s = c.get('s')
-  const eventType = known ?? (await eventTypeById(s.db, booking.event_type_id))
-  const meeting = booking.status === 'confirmed' ? await openMeeting(s, booking) : null
-  return {
-    token: await s.vault.link('manage-link', booking.id),
-    eventType: toPublic(eventType),
-    startsAt: booking.starts_at,
-    endsAt: booking.ends_at,
-    status: booking.status === 'canceled' ? 'canceled' : 'confirmed',
-    meetUrl: meeting?.meetUrl ?? null,
-    canChange: canChange(booking, eventType, s.now),
-  }
-}
-
-function toPublic(type: EventType): PublicEventType {
-  return {
-    slug: type.slug,
-    name: type.name,
-    description: type.description,
-    price: type.price,
-    durationMin: type.durationMin,
-    allowCompanion: type.allowCompanion,
-    maxDaysAhead: type.maxDaysAhead,
-    changeNoticeMin: type.changeNoticeMin,
-  }
 }
