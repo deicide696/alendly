@@ -8,10 +8,11 @@ import { useVisitor } from './visitor.ts'
 export function PublicPage() {
   const visitor = useVisitor()
   const { me } = visitor
+  const { welcome } = project.settings.texts
   return (
     <BookingFlow
       title={me?.person ? `Hola, ${me.person.name.split(' ')[0]}` : 'Reserva tu cita'}
-      intro={me?.person ? <NextAppointment me={me} /> : <p>{project.settings.texts.welcome}</p>}
+      intro={me?.person ? <NextAppointment me={me} /> : welcome && <p>{welcome}</p>}
       visitor={visitor}
       after={me && <NotMe visitor={visitor} />}
     />
