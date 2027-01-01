@@ -1,7 +1,7 @@
 import type { MeAnswer, PublicEventType } from '../../shared/api.ts'
 import { formatDay, formatTime, formatWeekday } from '../../shared/format.ts'
 import { personFromGoogle } from '../google.ts'
-import { locale, myTimeZone, project } from '../project.ts'
+import { locale, myTimeZone, project, whatsappUrl } from '../project.ts'
 import { Button, Notice, useAction } from '../ui/controls.tsx'
 import { GoogleButton, googleWorksHere } from '../ui/GoogleButton.tsx'
 import type { Visitor } from './visitor.ts'
@@ -25,9 +25,13 @@ export function BeenHere({ onCode }: { onCode: () => void }) {
   )
 }
 
-/** Somebody who came in and has no appointments yet, or has them with another address. */
+/**
+ * Somebody who came in and has no appointments yet, has them with another address, or comes since
+ * before the agenda: those need the private link once.
+ */
 export function NothingYet({ visitor }: { visitor: Visitor }) {
   const { error, run } = useAction()
+  const whatsapp = whatsappUrl()
   return (
     <>
       <p>
@@ -36,6 +40,14 @@ export function NothingYet({ visitor }: { visitor: Visitor }) {
           Usar otra cuenta
         </Button>
       </p>
+      {whatsapp && (
+        <p>
+          {project.settings.texts.returning}{' '}
+          <a href={whatsapp} target="_blank" rel="noreferrer">
+            Pide tu enlace por WhatsApp
+          </a>
+        </p>
+      )}
       {error && <Notice kind="error">{error.text}</Notice>}
     </>
   )
