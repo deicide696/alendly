@@ -58,7 +58,11 @@ export async function pickTime(page: Page, index = 0): Promise<string> {
       return text
     }
     left -= count
-    const nextDay = page.locator('.days button[aria-pressed="true"] ~ button:enabled').first()
+    // On a phone the free days go in one line; on a computer, in the month.
+    const nextDay = page
+      .locator(':is(.strip, .days) button[aria-pressed="true"] ~ button:enabled')
+      .filter({ visible: true })
+      .first()
     if ((await nextDay.count()) === 0) {
       await page.getByRole('button', { name: 'Mes siguiente' }).click()
     } else {
@@ -74,7 +78,6 @@ export async function bookAsNew(
   phone = '300 000 0001',
 ): Promise<{ time: string; link: string }> {
   await page.goto('/')
-  await page.getByRole('button', { name: /Primera cita/ }).click()
   const time = await pickTime(page)
   await page.getByRole('textbox', { name: 'Tu nombre' }).fill('Marta Prueba')
   await page.getByRole('textbox', { name: 'Tu correo' }).fill(email)

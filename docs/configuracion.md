@@ -23,7 +23,7 @@ Aplicarlo otra vez no duplica nada:
 | `brand.url`                 | Opcional. El sitio, en `https`: el nombre de cada página lleva allá                                                                                              |
 | `brand.colors`              | `primary`, `onPrimary` (texto sobre el principal), `background`, `surface` (tarjetas), `text`                                                                    |
 | `brand.fonts`               | Opcional. `heading` y `body`, cada una con `family` y un `file` `.woff2`                                                                                         |
-| `texts`                     | `welcome`, `privateWelcome` (enlace privado), `afterBooking` (al terminar) y `returning` (la pregunta junto a «Ingresar», para quien vuelve)                     |
+| `texts`                     | `welcome`, `privateWelcome` (enlace privado), `afterBooking` (al terminar) y `returning` (la pregunta sobre el botón de Google, para quien vuelve)               |
 | `support`                   | `whatsapp` (solo números, con el código del país), `whatsappMessage`, `whatsappLabel` (lo que dice el enlace) y `email`                                          |
 | `whatNext`                  | Opcional. Lo que sigue después de reservar, por el `slug` de cada tipo de cita: `intro`, `title` y de uno a cinco `steps`. Sale al terminar y en la confirmación |
 | `emergency`                 | `text` y `phones` (hasta tres, cada uno con `label` y `number`, que salen como botones), para decir en cada página que la agenda no atiende emergencias          |
@@ -68,7 +68,7 @@ Quien reserva puede escribir cualquier cosa en su nombre, y el correo le llega a
 
 - `host`: nombre, correo (recibe los avisos), zona horaria y horario semanal, donde `1` es lunes.
 - `host.googleAccounts`: las cuentas de Google que abren el panel, hasta 10. Si no lo escribes, es la de `host.email`. Tienen que ser de Gmail o de Google Workspace, porque de las demás Google no confirma el correo. Al quitar una cuenta y aplicar el archivo, su sesión se cierra.
-- `eventTypes`: cada tipo de cita. `visibility` dice si se ofrece en la página pública, en el enlace privado o en las dos.
+- `eventTypes`: cada tipo de cita. `visibility` dice si se ofrece en la página pública, en el enlace privado o en las dos. El primero de la lista sale elegido, con sus horas a la vista.
 - `maxFutureBookings`: cuántas citas próximas puede tener una persona por cada entrada.
 
 | Regla                                                 | Si no la escribes |

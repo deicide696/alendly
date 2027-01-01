@@ -25,11 +25,14 @@ function lastAsked(): Asked | null {
 export function SignIn({
   title,
   children,
+  codeOnly = false,
   onDone,
   onBack,
 }: {
   title: string
   children?: ComponentChildren
+  /** They come from a page that already offered Google. */
+  codeOnly?: boolean
   onDone: (me: MeAnswer) => void
   onBack?: () => void
 }) {
@@ -127,7 +130,8 @@ export function SignIn({
           {google ? (
             <Notice>Para entrar con ese correo necesitas un código.</Notice>
           ) : (
-            googleWorksHere && (
+            googleWorksHere &&
+            !codeOnly && (
               <>
                 <GoogleButton who="client" />
                 <p class="or">o con un código</p>

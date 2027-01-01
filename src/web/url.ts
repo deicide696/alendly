@@ -14,7 +14,7 @@ export function useSearch() {
     return () => removeEventListener('popstate', read)
   }, [])
 
-  const go = (changes: Changes, options: { replace?: boolean } = {}) => {
+  const go = (changes: Changes, options: { replace?: boolean; stay?: boolean } = {}) => {
     const next = new URLSearchParams(location.search)
     for (const [key, value] of Object.entries(changes)) {
       if (value === null) next.delete(key)
@@ -25,7 +25,7 @@ export function useSearch() {
     if (options.replace) history.replaceState(null, '', url)
     else history.pushState(null, '', url)
     // The button that brought the person here was below: the next step begins at its title.
-    scrollTo(0, 0)
+    if (!options.stay) scrollTo(0, 0)
     setSearch(next)
   }
   return [search, go] as const

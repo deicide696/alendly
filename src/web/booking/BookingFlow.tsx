@@ -24,7 +24,7 @@ interface Result {
   timeZone: string
 }
 
-/** What kind of appointment, when, and who comes. The same three steps for both doors. */
+/** What and when on one page, and who comes on the next. The same for both doors. */
 export function BookingFlow({
   title,
   intro,
@@ -80,12 +80,20 @@ export function BookingFlow({
     if (lost) location.replace('/citas')
   }, [lost])
 
+  const asked = types.data?.eventTypes.find((type) => type.slug === search.get('tipo'))
+  // "No soy yo" may leave the hour of an appointment that only that person could book.
+  const stale = types.data !== undefined && !me && !asked && search.has('hora')
+  useEffect(() => {
+    if (stale) go({ tipo: null, hora: null }, { replace: true })
+  }, [stale])
+
   if (lost) return <Loading />
   if (done) return <Done result={result} remembered={me?.remembered === true} />
   if (entering && !me) {
     return (
       <SignIn
-        title="Qué bueno verte de nuevo"
+        title="Ingresa con un código"
+        codeOnly
         onDone={visitor.signedIn}
         onBack={() => go({ entrar: null })}
       />
@@ -115,16 +123,16 @@ export function BookingFlow({
     )
   }
   const usualType = eventTypes.find((type) => type.slug === me?.usual?.eventType)
-  const eventType =
-    eventTypes.find((type) => type.slug === search.get('tipo')) ??
-    // Whoever chose as a new client and then said who they are goes on with the hour they chose.
-    (me && search.has('hora') ? (usualType ?? eventTypes[0]) : undefined)
+  const eventType = asked ?? usualType ?? eventTypes[0]!
+  // Whoever chose as a new client and then said who they are goes on with the hour they chose.
+  const startsAt = (asked || me) && Number(search.get('hora'))
 
-  if (!eventType) {
+  if (!startsAt) {
     return (
-      <section class="card narrow">
+      <section class="card">
         <Title>{title}</Title>
         {intro}
+        {!me && <BeenHere onCode={() => go({ entrar: '1' })} />}
         {usualType && (
           <>
             <UsualTime
@@ -133,38 +141,15 @@ export function BookingFlow({
               timeZone={timeZone}
               onPick={(at) => go({ tipo: usualType.slug, hora: String(at) })}
             />
-            <h2>Otra hora u otra cita</h2>
+            <h2>Otro día u hora</h2>
           </>
         )}
-        <ul class="types">
-          {eventTypes.map((type) => (
-            <li key={type.slug}>
-              <button type="button" onClick={() => go({ tipo: type.slug })}>
-                <strong>{type.name}</strong>
-                <span class="facts">
-                  {type.durationMin} minutos{type.price && ` · ${type.price}`}
-                </span>
-                {type.description && !me?.person && <span>{type.description}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {!me && <BeenHere onEnter={() => go({ entrar: '1' })} />}
-        {after}
-      </section>
-    )
-  }
-
-  const startsAt = Number(search.get('hora')) || null
-  if (!startsAt) {
-    return (
-      <section class="card">
-        <Back step={2} onClick={() => go({ tipo: null })} />
-        <Title key="when">Elige el día y la hora</Title>
-        <p class="facts">
-          {eventType.name} · {eventType.durationMin} minutos
-          {eventType.price && ` · ${eventType.price}`}
-        </p>
+        <EventTypes
+          eventTypes={eventTypes}
+          chosen={eventType}
+          described={!me?.person}
+          onChoose={(slug) => go({ tipo: slug }, { replace: true, stay: true })}
+        />
         <SlotPicker
           key={eventType.slug}
           load={(month, zone, signal) =>
@@ -180,9 +165,10 @@ export function BookingFlow({
           picked={picked}
           onPick={(at) => {
             setPicked(at)
-            go({ hora: String(at) })
+            go({ tipo: eventType.slug, hora: String(at) })
           }}
         />
+        {after}
       </section>
     )
   }
@@ -190,10 +176,10 @@ export function BookingFlow({
   const chooseAgain = () => go({ hora: null }, { replace: true })
   return (
     <section class="card narrow">
-      <Back step={3} onClick={() => go({ hora: null })} />
+      <Back onClick={() => go({ hora: null })} />
       <Title key={me ? 'known' : 'who'}>{me?.person ? 'Confirma tus datos' : 'Tus datos'}</Title>
       <Summary eventType={eventType} startsAt={startsAt} timeZone={timeZone} />
-      {!me && <Shortcuts onEnter={() => go({ entrar: '1' })} />}
+      {!me && <Shortcuts onCode={() => go({ entrar: '1' })} />}
       <DetailsForm
         eventType={eventType}
         startsAt={startsAt}
@@ -213,15 +199,51 @@ export function BookingFlow({
   )
 }
 
+/** One is always chosen, so the hours are there from the start. */
+function EventTypes({
+  eventTypes,
+  chosen,
+  described,
+  onChoose,
+}: {
+  eventTypes: PublicEventType[]
+  chosen: PublicEventType
+  described: boolean
+  onChoose: (slug: string) => void
+}) {
+  return (
+    <div class="types">
+      {eventTypes.length > 1 && (
+        <div class="switch" role="group" aria-label="Tipo de cita">
+          {eventTypes.map((type) => (
+            <button
+              type="button"
+              key={type.slug}
+              aria-pressed={type === chosen}
+              onClick={() => onChoose(type.slug)}
+            >
+              {type.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {eventTypes.length === 1 && <h2>{chosen.name}</h2>}
+      <p class="facts">
+        {chosen.durationMin} minutos{chosen.price && ` · ${chosen.price}`}
+      </p>
+      {chosen.description && described && <p>{chosen.description}</p>}
+    </div>
+  )
+}
+
 /** What saves typing the form, before the form. */
-function Shortcuts({ onEnter }: { onEnter: () => void }) {
+function Shortcuts({ onCode }: { onCode: () => void }) {
   if (personFromGoogle()) return null
   return (
-    <div class="shortcuts">
-      {googleWorksHere && <GoogleButton who="client" />}
-      <BeenHere onEnter={onEnter} />
+    <>
+      {googleWorksHere ? <GoogleButton who="client" /> : <BeenHere onCode={onCode} />}
       <p class="or">o escribe tus datos</p>
-    </div>
+    </>
   )
 }
 

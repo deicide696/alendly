@@ -102,9 +102,16 @@ describe('the trip to Google', () => {
     const asked = new URL(body.url).searchParams
     expect(asked.get('scope')).toBe('openid email profile')
     expect(asked.get('redirect_uri')).toBe('https://agenda.example.com/entrar')
-    expect(asked.get('prompt')).toBe('select_account')
     expect(asked.get('code_challenge_method')).toBe('S256')
     expect(asked.has('access_type')).toBe(false)
+  })
+
+  test('asks for the account only to whoever just left, and always for the panel', async () => {
+    const prompt = async (body: object) =>
+      new URL((await w.api('/api/google/sign-in', body)).body.url).searchParams.get('prompt')
+    expect(await prompt({ for: 'client' })).toBeNull()
+    expect(await prompt({ for: 'client', choose: true })).toBe('select_account')
+    expect(await prompt({ for: 'host' })).toBe('select_account')
   })
 
   test('ends in the browser that began it, once and within ten minutes', async () => {

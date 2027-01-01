@@ -1,16 +1,43 @@
 import type { MeAnswer, PublicEventType } from '../../shared/api.ts'
 import { formatDay, formatTime, formatWeekday } from '../../shared/format.ts'
+import { personFromGoogle } from '../google.ts'
 import { locale, myTimeZone, project } from '../project.ts'
+import { Button, Notice, useAction } from '../ui/controls.tsx'
+import { GoogleButton, googleWorksHere } from '../ui/GoogleButton.tsx'
+import type { Visitor } from './visitor.ts'
 
-/** For whoever this browser does not know yet, below what everybody came for. */
-export function BeenHere({ onEnter }: { onEnter: () => void }) {
+/** For whoever this browser does not know yet: one button and they are in. */
+export function BeenHere({ onCode }: { onCode: () => void }) {
+  const unproven = personFromGoogle()
+  const google = googleWorksHere && !unproven
   return (
     <div class="been-here">
-      <p>{project.settings.texts.returning}</p>
-      <button type="button" class="button" onClick={onEnter}>
-        Ingresar
-      </button>
+      <p>
+        {unproven
+          ? `Para ingresar con ${unproven.email} necesitas un código.`
+          : project.settings.texts.returning}
+      </p>
+      {google && <GoogleButton who="client" />}
+      <Button kind={google ? 'link' : undefined} onClick={onCode}>
+        {google ? 'Ingresar sin Google' : 'Ingresar'}
+      </Button>
     </div>
+  )
+}
+
+/** Somebody who came in and has no appointments yet, or has them with another address. */
+export function NothingYet({ visitor }: { visitor: Visitor }) {
+  const { error, run } = useAction()
+  return (
+    <>
+      <p>
+        Todavía no tienes citas con <strong>{visitor.me!.emailHint}</strong>.{' '}
+        <Button kind="link" onClick={() => void run(() => visitor.forget())}>
+          Usar otra cuenta
+        </Button>
+      </p>
+      {error && <Notice kind="error">{error.text}</Notice>}
+    </>
   )
 }
 

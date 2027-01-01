@@ -14,9 +14,9 @@ function asked(page: Page): string[] {
 test('la página llega con todo, y pasar de mes no espera', async ({ page }) => {
   const paths = asked(page)
   await page.goto('/')
-  await page.getByRole('button', { name: /Primera cita/ }).click()
   await expect(page.locator('.times li button').first()).toBeVisible()
   // Thirty days ahead may be in the next month, or what is left of this one may be full already.
+  await page.getByRole('button', { name: 'Ver calendario' }).click()
   const turn = page.getByRole('button', { name: /^Mes / }).and(page.locator(':enabled'))
   if ((await turn.count()) > 0) await turn.first().click()
   await expect(page.getByText('Buscando horas libres…')).toHaveCount(0)
@@ -38,8 +38,9 @@ test('si los horarios no llegan, lo dice y deja volver a intentar', async ({ pag
 
 test('al volver la conexión, sigue sola', async ({ page, context }) => {
   await page.goto('/')
+  await expect(page.locator('.times li button').first()).toBeVisible()
   await context.setOffline(true)
-  await page.getByRole('button', { name: /Primera cita/ }).click()
+  await page.getByRole('button', { name: 'Cita para dos' }).click()
   await expect(page.getByText('No hay conexión.')).toBeVisible()
   await context.setOffline(false)
   await expect(page.locator('.times li button').first()).toBeVisible()
@@ -72,7 +73,6 @@ test('si la comprobación de Cloudflare no carga la primera vez, igual se puede 
 
   const email = `conexion${repeatEachIndex}@example.com`
   await page.goto('/')
-  await page.getByRole('button', { name: /Primera cita/ }).click()
   await pickTime(page)
   await page.getByRole('textbox', { name: 'Tu nombre' }).fill('Marta Prueba')
   await page.getByRole('textbox', { name: 'Tu correo' }).fill(email)

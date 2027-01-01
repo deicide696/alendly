@@ -38,21 +38,16 @@ test('una persona nueva reserva, mueve y cancela @computador', async ({ page }, 
 
 test('«Atrás» vuelve un paso y lo escrito no se pierde', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: /Primera cita/ }).click()
   await pickTime(page)
   await page.getByRole('textbox', { name: 'Tu nombre' }).fill('Marta Prueba')
   await page.goBack()
-  await expect(page.getByRole('heading', { name: 'Elige el día y la hora' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Reserva tu cita' })).toBeVisible()
   await pickTime(page, 1)
   await expect(page.getByRole('textbox', { name: 'Tu nombre' })).toHaveValue('Marta Prueba')
-  await page.goBack()
-  await page.goBack()
-  await expect(page.getByRole('heading', { name: 'Reserva tu cita' })).toBeVisible()
 })
 
 test('no deja reservar sin la autorización', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: /Primera cita/ }).click()
   await pickTime(page)
   await page.getByRole('textbox', { name: 'Tu nombre' }).fill('Marta Prueba')
   await page.getByRole('textbox', { name: 'Tu correo' }).fill('sin-permiso@example.com')
@@ -87,7 +82,6 @@ test('un descuido en el correo se pregunta una sola vez, y nadie pierde lo escri
 
 test('si alguien toma la hora antes, ofrece elegir otra', async ({ page, context }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: /Primera cita/ }).click()
   const time = await pickTime(page)
   const other = await context.newPage()
   expect((await bookAsNew(other, 'rapida@example.com')).time).toBe(time)

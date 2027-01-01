@@ -8,10 +8,10 @@ Corre en un Worker de Cloudflare con una base de datos de Supabase. Para un cons
 
 ## Qué hace
 
-- **Reserva en tres pasos**, pensada para el celular: tipo de cita, hora y datos.
+- **Reserva en dos pasos**, pensada para el celular: la hora, que está a la vista desde que abre, y los datos.
 - **Nunca dos citas a la vez.** Lo garantiza la base de datos, no solo la página.
 - **Lee tu Google Calendar** al momento: lo que ya tienes no se ofrece.
-- **Con Google, si quiere.** Quien entra con su cuenta no escribe el nombre ni el correo.
+- **Con Google desde la primera pantalla.** Quien entra con su cuenta no escribe el nombre ni el correo.
 - **Quien vuelve solo confirma sus datos**: entra con Google, con un código a su correo o desde un dispositivo que ya la conoce.
 - **Mover y cancelar** con el enlace del correo, sin cuentas ni contraseñas.
 - **Enlace privado** con las citas de quien ya es cliente.

@@ -6,7 +6,6 @@ const nameField = (page: Page) => page.getByRole('textbox', { name: 'Tu nombre' 
 
 test('una persona nueva entra con Google y solo da su celular', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: /Primera cita/ }).click()
   await pickTime(page)
   const when = await page.locator('.when').innerText()
   await asGoogle(page, 'Marta')
@@ -46,10 +45,9 @@ test('quien vuelve entra con su celular y solo confirma sus datos', async ({ pag
   )
 
   await page.goto('/')
-  await page.getByRole('button', { name: 'Ingresar' }).click()
+  await page.getByRole('button', { name: 'Ingresar sin Google' }).click()
   await signIn(page, email, '3000000202')
   await expect(title(page, 'Hola, Marta')).toBeVisible()
-  await page.getByRole('button', { name: /Primera cita/ }).click()
   await pickTime(page)
   await expect(title(page, 'Confirma tus datos')).toBeVisible()
   await expect(page.getByText('Celular ••• 0202')).toBeVisible()

@@ -62,14 +62,11 @@ export function Button({
   )
 }
 
-export function Back({ step, onClick }: { step?: number; onClick: () => void }) {
+export function Back({ onClick }: { onClick: () => void }) {
   return (
-    <div class="row">
-      <Button kind="link" class="back" onClick={onClick}>
-        ‹ Volver
-      </Button>
-      {step && <span class="facts">Paso {step} de 3</span>}
-    </div>
+    <Button kind="link" class="back" onClick={onClick}>
+      ‹ Volver
+    </Button>
   )
 }
 

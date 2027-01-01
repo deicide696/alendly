@@ -48,7 +48,10 @@ const monthName = ({ year, month }: Month, options: Intl.DateTimeFormatOptions) 
     .format(Date.UTC(year, month - 1, 1))
     .replace(' de ', ' ')
 
-/** A month, the days that have room and the times of the chosen day. */
+/**
+ * The days that have room and the times of the chosen one. On a phone the month would push the times
+ * off the screen, so there the free days go in one line and the month waits to be asked for.
+ */
 export function SlotPicker({
   load,
   maxDaysAhead,
@@ -70,6 +73,8 @@ export function SlotPicker({
   except?: number
 }) {
   const times = useRef<HTMLDivElement>(null)
+  const strip = useRef<HTMLDivElement>(null)
+  const [whole, setWhole] = useState(false)
   const now = useMemo(() => Date.now(), [])
   const first = monthOf(dayOf(now, timeZone))
   const last = monthOf(dayOf(now + maxDaysAhead * DAY, timeZone))
@@ -99,6 +104,18 @@ export function SlotPicker({
   )
   const day = days && chosen && days[chosen] ? chosen : (days && Object.keys(days)[0]) || null
 
+  const read = Object.keys(known).filter((name) => name.startsWith(`${timeZone} `))
+  const free = read.flatMap((name) => Object.keys(known[name]!)).sort()
+  const unread = plus(monthOf(read.sort().at(-1)?.slice(-7) ?? key), 1)
+
+  // The day it opens at may be far along the line.
+  useEffect(() => {
+    const at = strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (at)
+      strip.current!.scrollLeft =
+        at.offsetLeft - strip.current!.clientWidth / 2 + at.offsetWidth / 2
+  }, [known, timeZone])
+
   // At the end of a month there may be nothing left in it: go on to the next one.
   useEffect(() => {
     const empty = days && Object.keys(days).length === 0
@@ -114,8 +131,29 @@ export function SlotPicker({
   if (slots.error) return <LoadFailed error={slots.error} retry={slots.reload} />
 
   return (
-    <div class="picker">
-      <div>
+    <div class={whole ? 'picker whole' : 'picker'}>
+      <div class="strip" role="group" aria-label="Días con horas libres" ref={strip}>
+        {free.map((cell) => (
+          <button
+            type="button"
+            key={cell}
+            aria-pressed={cell === day}
+            aria-label={formatDay(noon(cell), 'UTC', locale)}
+            onClick={() => {
+              setMonth(monthOf(cell))
+              setChosen(cell)
+            }}
+          >
+            {stripDay(cell)}
+          </button>
+        ))}
+        {free.length > 0 && keyOf(unread) <= keyOf(last) && (
+          <button type="button" onClick={() => setMonth(unread)}>
+            Más días
+          </button>
+        )}
+      </div>
+      <div class="calendar">
         <div class="month">
           <button
             type="button"
@@ -171,7 +209,14 @@ export function SlotPicker({
         {days && !day && <p>No hay horas libres en este mes.</p>}
         {days && day && (
           <>
-            <h2>{formatDay(noon(day), 'UTC', locale)}</h2>
+            <div class="row">
+              <h2>{formatDay(noon(day), 'UTC', locale)}</h2>
+              {!whole && (
+                <button type="button" class="button link" onClick={() => setWhole(true)}>
+                  Ver calendario
+                </button>
+              )}
+            </div>
             {parts(days[day]!, timeZone).map((part) => (
               <div key={part.name}>
                 <h3>{part.name}</h3>
@@ -191,6 +236,21 @@ export function SlotPicker({
         {onTimeZone && <TimeZone value={timeZone} onChange={onTimeZone} />}
       </div>
     </div>
+  )
+}
+
+/** Such as "lun 4 ene", in three lines. */
+function stripDay(cell: string) {
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options })
+      .format(noon(cell))
+      .replace('.', '')
+  return (
+    <>
+      <span>{part({ weekday: 'short' })}</span>
+      <strong>{Number(cell.slice(8))}</strong>
+      <span>{part({ month: 'short' })}</span>
+    </>
   )
 }
 
