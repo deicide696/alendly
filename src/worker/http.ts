@@ -2,10 +2,9 @@ import type { Context, MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { mailbox } from './crypto.ts'
-import { hostById, type EventType, type Host } from './db/agenda.ts'
+import { hostById, type Host } from './db/agenda.ts'
 import { withinLimit } from './db/people.ts'
 import { findProject, type Project } from './db/projects.ts'
-import { privateLinkId } from './doors.ts'
 import type { Env } from './env.ts'
 import { ApiError, logError } from './errors.ts'
 import { runJobs } from './jobs.ts'
@@ -98,21 +97,6 @@ export async function checkTurnstile(c: Ctx, token: string | undefined): Promise
     .catch(() => null)
   const answer = (await response?.json().catch(() => null)) as { success?: boolean } | null
   if (!answer?.success) throw new ApiError(403, 'robot_check')
-}
-
-export type Door = 'public' | 'private'
-
-/** The private door opens only with the current link of the project. */
-export async function doorOf(c: Ctx, privateToken: string | undefined): Promise<Door> {
-  if (!privateToken) return 'public'
-  const project = c.get('project')
-  const id = await c.get('s').vault.readLink('private-link', privateToken)
-  if (id !== privateLinkId(project)) throw new ApiError(403, 'link_expired')
-  return 'private'
-}
-
-export function opensThrough(eventType: EventType, door: Door): boolean {
-  return eventType.active && (door === 'public' ? eventType.inPublic : eventType.inPrivate)
 }
 
 const HOST_SESSION = 12 * 60 * 60_000

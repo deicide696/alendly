@@ -86,10 +86,15 @@ export interface MeAnswer {
   /** This device knows them for longer than this visit. */
   remembered: boolean
   needsConsent: boolean
+  /** What the public page offers them: whoever already came gets what the private link opens. */
+  eventTypes: PublicEventType[]
   /** Whether one more appointment fits, by the public page and by the private link. */
   canBook: { public: boolean; private: boolean }
-  /** Free slots on the weekday and at the hour of their last appointment. */
-  usual?: { eventType: string; times: number[] } | null
+  /**
+   * The next dates of the kind, weekday and hour that repeat in their last appointments. Free or
+   * not: the page crosses them with the slots it reads anyway, so nobody waits for a calendar.
+   */
+  usual: { eventType: string; times: number[] } | null
   appointments: MyAppointment[]
 }
 

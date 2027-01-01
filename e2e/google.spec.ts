@@ -1,8 +1,16 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from '@playwright/test'
 import { asGoogle, bookAsNew, HOST, nextMail, pickTime, signIn } from './helpers.ts'
 
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
 const nameField = (page: Page) => page.getByRole('textbox', { name: 'Tu nombre' })
+
+async function privateLink(browser: Browser): Promise<string> {
+  const panel = await browser.newPage({ storageState: HOST })
+  await panel.goto('/panel#ajustes')
+  const link = await panel.getByRole('textbox', { name: /^Privado/ }).inputValue()
+  await panel.close()
+  return link
+}
 
 test('una persona nueva entra con Google y solo da su celular', async ({ page }) => {
   await page.goto('/')
@@ -91,15 +99,72 @@ test('quien se arrepiente en Google vuelve a donde estaba', async ({ page }) => 
 })
 
 test('el enlace privado no se pierde al ir a Google y volver', async ({ page, browser }) => {
-  const panel = await browser.newPage({ storageState: HOST })
-  await panel.goto('/panel#ajustes')
-  const link = await panel.getByRole('textbox', { name: /^Privado/ }).inputValue()
-  await panel.close()
+  const link = await privateLink(browser)
   await page.goto(link)
   await asGoogle(page, 'Laura')
   await expect(page.getByRole('button', { name: /Cita de seguimiento/ })).toBeVisible()
   expect(page.url()).toBe(link)
 })
+
+test('quien ya viene encuentra su horario de siempre, sin el enlace privado', async ({
+  page,
+  browser,
+}) => {
+  await page.goto(await privateLink(browser))
+  await signIn(page, 'semanal@example.com')
+  await expect(page.getByRole('button', { name: /Cita de seguimiento/ })).toBeVisible()
+  const weekday = await page.evaluate(bookTwoWeeks, page.url().split('#')[1]!)
+
+  await page.goto('/')
+  await expect(title(page, 'Hola, Semana')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Primera cita' })).toHaveCount(0)
+  const usual = page.locator('.usual')
+  await expect(usual).toContainText('Cita de seguimiento')
+  await usual.getByRole('button', { name: weekday }).first().click()
+  await expect(title(page, 'Confirma tus datos')).toBeVisible()
+  await page.getByRole('button', { name: 'Reservar cita' }).click()
+  await expect(title(page, 'Tu cita está confirmada')).toBeVisible()
+
+  // A visit that ends meanwhile leaves the page of anybody, and it works.
+  await page.goto('/')
+  await expect(title(page, 'Hola, Semana')).toBeVisible()
+  await page.context().addCookies([{ name: 'alendly_visitor', value: 'x', url: page.url() }])
+  await page.getByRole('button', { name: 'Cita para dos' }).click()
+  await expect(title(page, 'Reserva tu cita')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Primera cita' })).toBeVisible()
+  await pickTime(page)
+  await expect(title(page, 'Tus datos')).toBeVisible()
+})
+
+/** Two appointments a week apart, as somebody who comes every week. Says which day. */
+async function bookTwoWeeks(privateToken: string): Promise<string> {
+  const post = async (path: string, body: object) => {
+    const headers = { 'content-type': 'application/json' }
+    const answer = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) })
+    if (!answer.ok) throw new Error(await answer.text())
+    return answer.json()
+  }
+  const { settings } = JSON.parse(document.getElementById('project')!.textContent!)
+  const timeZone = 'America/Bogota'
+  const kind = { eventType: 'seguimiento', timeZone, privateToken }
+  const { days } = await post('/api/slots', {
+    ...kind,
+    month: new Date().toISOString().slice(0, 7),
+  })
+  const free = Object.values(days).flat() as number[]
+  const week = 7 * 86_400_000
+  const first = free.find((at) => [1, 2].every((weeks) => free.includes(at + weeks * week)))!
+  for (const startsAt of [first, first + week]) {
+    await post('/api/bookings', {
+      ...kind,
+      startsAt,
+      idempotencyKey: crypto.randomUUID(),
+      person: { name: 'Semana Prueba', phone: '3000000303' },
+      consentVersion: settings.privacy.consentVersion,
+    })
+  }
+  return new Intl.DateTimeFormat('es-CO', { timeZone, weekday: 'long' }).format(first)
+}
 
 test.describe('dentro de Instagram', () => {
   test.use({

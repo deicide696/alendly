@@ -38,10 +38,7 @@ export async function finishSignIn(answer: { state: string; code: string }): Pro
     wait: LONG_WAIT,
   })
   sessionStorage.removeItem(CHOOSE)
-  if (me) {
-    project.me = me
-    project.eventTypes = null
-  }
+  if (me) project.me = me
   if (person) sessionStorage.setItem(PERSON, JSON.stringify(person))
 }
 

@@ -1,6 +1,6 @@
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { DAY, MINUTE } from '../shared/slots.ts'
-import { contactByFingerprint, type Contact } from './db/people.ts'
+import { contactByFingerprint, type KnownContact } from './db/people.ts'
 import { ApiError } from './errors.ts'
 import type { Ctx } from './http.ts'
 
@@ -11,7 +11,7 @@ export interface Visitor {
   /** They asked this device to know them for longer than one visit. */
   remembered: boolean
   /** `null` until they book for the first time. */
-  contact: Contact | null
+  contact: KnownContact | null
 }
 
 interface Session {
@@ -84,14 +84,14 @@ export function forgetVisitor(c: Ctx): void {
   deleteCookie(c, COOKIE, { path: '/', secure: true })
 }
 
-async function contactOf(c: Ctx, email: string): Promise<Contact | null> {
+async function contactOf(c: Ctx, email: string): Promise<KnownContact | null> {
   const s = c.get('s')
   const project = c.get('project')
   const emailFp = await s.vault.emailFingerprint(project.id, email)
-  return contactByFingerprint(s.db, project.id, emailFp)
+  return contactByFingerprint(s.db, project, emailFp, s.now)
 }
 
-function tie(contact: Contact | null): Session['contact'] {
+function tie(contact: KnownContact | null): Session['contact'] {
   return contact && { id: contact.id, version: contact.session_version }
 }
 

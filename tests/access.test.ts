@@ -41,7 +41,9 @@ describe('a client with Google', () => {
       googleName: 'Marta Nuñez Prueba',
       remembered: false,
       needsConsent: true,
+      eventTypes: (await openPage(w)).project.eventTypes,
       canBook: { public: true, private: true },
+      usual: null,
       appointments: [],
     }
     expect(answer.body).toEqual({ me: known, person: null })

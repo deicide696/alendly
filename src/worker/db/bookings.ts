@@ -332,6 +332,16 @@ export async function bookingsOfContact(
      ORDER BY starts_at LIMIT 50`
 }
 
+export type PastTime = Pick<Booking, 'event_type_id' | 'starts_at' | 'client_time_zone'>
+
+/** When somebody's last appointments were, the ones ahead too. */
+export async function lastTimes(db: Database, contactId: string): Promise<PastTime[]> {
+  return db<PastTime[]>`
+    SELECT event_type_id, starts_at, client_time_zone FROM alendly.bookings
+     WHERE contact_id = ${contactId} AND status = 'confirmed'
+     ORDER BY starts_at DESC LIMIT 6`
+}
+
 export async function bookingsOfHost(
   db: Database,
   hostId: string,

@@ -7,14 +7,26 @@ export interface Contact {
   session_version: number
 }
 
+/** Somebody who proved the mailbox is theirs. */
+export interface KnownContact extends Contact {
+  /** They had an appointment, or booked with the private link that still opens. */
+  came_before: boolean
+}
+
 export async function contactByFingerprint(
   db: Database,
-  projectId: string,
+  project: { id: string; privateLinkVersion: number },
   emailFp: string,
-): Promise<Contact | null> {
-  const [contact] = await db<Contact[]>`
-    SELECT id, data_enc, session_version FROM alendly.contacts
-     WHERE project_id = ${projectId} AND email_fp = ${emailFp}`
+  now: number,
+): Promise<KnownContact | null> {
+  const [contact] = await db<KnownContact[]>`
+    SELECT id, data_enc, session_version, EXISTS (
+             SELECT 1 FROM alendly.bookings b
+              WHERE b.contact_id = c.id
+                AND ((b.status = 'confirmed' AND b.ends_at <= ${now})
+                     OR b.private_link_version = ${project.privateLinkVersion})) AS came_before
+      FROM alendly.contacts c
+     WHERE project_id = ${project.id} AND email_fp = ${emailFp}`
   return contact ?? null
 }
 

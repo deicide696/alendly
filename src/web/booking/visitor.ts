@@ -8,8 +8,6 @@ import { project } from '../project.ts'
 export function useVisitor() {
   const [me, setMe] = useState(project.me)
   const change = (now: MeAnswer | null) => {
-    // What the page brought is what it offers to whoever was there.
-    if (!me !== !now) project.eventTypes = null
     project.me = now
     setMe(now)
   }

@@ -68,8 +68,8 @@ Quien reserva puede escribir cualquier cosa en su nombre, y el correo le llega a
 
 - `host`: nombre, correo (recibe los avisos), zona horaria y horario semanal, donde `1` es lunes.
 - `host.googleAccounts`: las cuentas de Google que abren el panel, hasta 10. Si no lo escribes, es la de `host.email`. Tienen que ser de Gmail o de Google Workspace, porque de las demás Google no confirma el correo. Al quitar una cuenta y aplicar el archivo, su sesión se cierra.
-- `eventTypes`: cada tipo de cita. `visibility` dice si se ofrece en la página pública, en el enlace privado o en las dos. El primero de la lista sale elegido, con sus horas a la vista.
-- `maxFutureBookings`: cuántas citas próximas puede tener una persona por cada entrada.
+- `eventTypes`: cada tipo de cita. `visibility` dice si se ofrece en la página pública (`public`), a quien ya es cliente (`private`) o a los dos. Un cliente es quien abre el enlace privado, o quien entra con Google o con un código y ya tuvo una cita. El primero de la lista sale elegido, con sus horas a la vista.
+- `maxFutureBookings`: cuántas citas próximas puede tener una persona nueva (`public`) y cuántas un cliente (`private`).
 
 | Regla                                                 | Si no la escribes |
 | ----------------------------------------------------- | ----------------- |

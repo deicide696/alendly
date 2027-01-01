@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { BookingAnswer, PublicEventType, SlotsAnswer } from '../../shared/api.ts'
-import { call } from '../api.ts'
+import { call, codeOf } from '../api.ts'
 import { dropPersonFromGoogle, personFromGoogle } from '../google.ts'
 import { myTimeZone, project, whatsappUrl, whatsappWords } from '../project.ts'
 import { Back, Loading, LoadFailed, Title, useLoad } from '../ui/controls.tsx'
@@ -46,14 +46,18 @@ export function BookingFlow({
   /** The last hour they touched, so that going back shows its day again. */
   const [picked, setPicked] = useState(() => Number(search.get('hora')) || null)
   const { me } = visitor
-  const types = useLoad(
+  const ofLink = useLoad(
     (signal) =>
       call<{ eventTypes: PublicEventType[] }>('/event-types', { privateToken }, { signal }),
-    // Whoever comes back may see others.
-    [privateToken, me !== null],
-    // The public ones came with the page.
-    privateToken || !project.eventTypes ? undefined : { eventTypes: project.eventTypes },
+    [privateToken],
+    privateToken ? undefined : { eventTypes: [] },
   )
+  // Without the link, they came with the page or with the person.
+  const eventTypes = privateToken
+    ? ofLink.data?.eventTypes
+    : (me?.eventTypes ?? project.eventTypes ?? [])
+  /** Free hours of the kind they usually book. `null` until the first ones arrive. */
+  const [free, setFree] = useState<number[] | null>(null)
 
   const entering = search.has('entrar')
   useEffect(() => {
@@ -80,9 +84,9 @@ export function BookingFlow({
     if (lost) location.replace('/citas')
   }, [lost])
 
-  const asked = types.data?.eventTypes.find((type) => type.slug === search.get('tipo'))
+  const asked = eventTypes?.find((type) => type.slug === search.get('tipo'))
   // "No soy yo" may leave the hour of an appointment that only that person could book.
-  const stale = types.data !== undefined && !me && !asked && search.has('hora')
+  const stale = eventTypes !== undefined && !me && !asked && search.has('hora')
   useEffect(() => {
     if (stale) go({ tipo: null, hora: null }, { replace: true })
   }, [stale])
@@ -99,10 +103,9 @@ export function BookingFlow({
       />
     )
   }
-  if (types.error) return <LoadFailed error={types.error} retry={types.reload} />
-  if (!types.data) return <Loading />
+  if (ofLink.error) return <LoadFailed error={ofLink.error} retry={ofLink.reload} />
+  if (!eventTypes) return <Loading />
 
-  const { eventTypes } = types.data
   if (eventTypes.length === 0) {
     return (
       <section class="card narrow">
@@ -127,17 +130,39 @@ export function BookingFlow({
   // Whoever chose as a new client and then said who they are goes on with the hour they chose.
   const startsAt = (asked || me) && Number(search.get('hora'))
 
+  const usualTimes = free && (me?.usual?.times.filter((at) => free.includes(at)) ?? [])
+  const keepFree = (more: number[]) => {
+    if (!usualType) return
+    setFree((known) => [...(known ?? []), ...(eventType === usualType ? more : [])])
+  }
+  const loadSlots = async (month: string, zone: string, signal: AbortSignal) => {
+    try {
+      const answer = await call<SlotsAnswer>(
+        '/slots',
+        { eventType: eventType.slug, month, timeZone: zone, privateToken },
+        { signal },
+      )
+      keepFree(Object.values(answer.days).flat())
+      return answer
+    } catch (error) {
+      if (codeOf(error) === 'session_expired') visitor.expired()
+      if (!signal.aborted) keepFree([])
+      throw error
+    }
+  }
+
   if (!startsAt) {
     return (
       <section class="card">
         <Title>{title}</Title>
         {intro}
         {!me && <BeenHere onCode={() => go({ entrar: '1' })} />}
-        {usualType && (
+        {usualType && usualTimes?.length !== 0 && (
           <>
             <UsualTime
               eventType={usualType}
-              times={me!.usual!.times}
+              next={me!.usual!.times[0]!}
+              times={usualTimes}
               timeZone={timeZone}
               onPick={(at) => go({ tipo: usualType.slug, hora: String(at) })}
             />
@@ -151,14 +176,8 @@ export function BookingFlow({
           onChoose={(slug) => go({ tipo: slug }, { replace: true, stay: true })}
         />
         <SlotPicker
-          key={eventType.slug}
-          load={(month, zone, signal) =>
-            call<SlotsAnswer>(
-              '/slots',
-              { eventType: eventType.slug, month, timeZone: zone, privateToken },
-              { signal },
-            )
-          }
+          key={`${eventType.slug} ${me !== null}`}
+          load={loadSlots}
           maxDaysAhead={eventType.maxDaysAhead}
           timeZone={timeZone}
           onTimeZone={setTimeZone}
@@ -173,7 +192,10 @@ export function BookingFlow({
     )
   }
 
-  const chooseAgain = () => go({ hora: null }, { replace: true })
+  const chooseAgain = () => {
+    setFree((known) => known && known.filter((at) => at !== startsAt))
+    go({ hora: null }, { replace: true })
+  }
   return (
     <section class="card narrow">
       <Back onClick={() => go({ hora: null })} />

@@ -16,18 +16,9 @@ import {
   type BookingDetails,
 } from '../db/bookings.ts'
 import { hasConsent } from '../db/people.ts'
+import { doorOf, maxFuture, offered, opens, type Door } from '../doors.ts'
 import { ApiError } from '../errors.ts'
-import {
-  checkTurnstile,
-  doorOf,
-  ip,
-  limit,
-  opensThrough,
-  readBody,
-  runQueued,
-  type App,
-  type Ctx,
-} from '../http.ts'
+import { checkTurnstile, ip, limit, readBody, runQueued, type App, type Ctx } from '../http.ts'
 import { currentVisitor } from '../visitor.ts'
 import { phoneSchema } from './access.ts'
 
@@ -46,11 +37,9 @@ export const publicRoutes = new Hono<App>()
 
 publicRoutes.post('/event-types', async (c) => {
   const body = await readBody(c, z.object({ privateToken: token.optional() }))
-  const door = await doorOf(c, body.privateToken)
+  const door = await doorOf(c, await currentVisitor(c), body.privateToken)
   const types = await listEventTypes(c.get('s').db, c.get('project').id)
-  return c.json({
-    eventTypes: types.filter((type) => opensThrough(type, door)).map(toPublic),
-  })
+  return c.json({ eventTypes: offered(types, door).map(toPublic) })
 })
 
 publicRoutes.post('/slots', async (c) => {
@@ -74,7 +63,8 @@ publicRoutes.post('/slots', async (c) => {
     moving = await managed(c, body.manageToken)
     eventType = await eventTypeById(s.db, moving.event_type_id)
   } else {
-    eventType = await findEventType(c, body.eventType, body.privateToken)
+    const door = await doorOf(c, await currentVisitor(c), body.privateToken)
+    eventType = await findEventType(c, body.eventType, door)
   }
 
   return c.json(await slotsAhead(s, eventType, body, moving))
@@ -114,9 +104,9 @@ publicRoutes.post('/bookings', async (c) => {
 
   await limit(c, 'book', ip(c), 20, HOUR)
   if (!visitor) await checkTurnstile(c, body.turnstileToken)
-  const door = await doorOf(c, body.privateToken)
-  if (door === 'private' && !visitor) throw new ApiError(401, 'session_expired')
-  const eventType = await findEventType(c, body.eventType, body.privateToken)
+  const door = await doorOf(c, visitor, body.privateToken)
+  if (door !== 'public' && !visitor) throw new ApiError(401, 'session_expired')
+  const eventType = await findEventType(c, body.eventType, door)
 
   const address = visitor?.email ?? body.person?.email
   // Only somebody who proved the mailbox is theirs may use, or change, what is stored.
@@ -167,13 +157,13 @@ publicRoutes.post('/bookings', async (c) => {
     },
     detailsEnc: await s.vault.seal('booking', `details:${id}`, details),
     clientTimeZone: body.timeZone,
-    privateLinkVersion: door === 'private' ? project.privateLinkVersion : null,
+    privateLinkVersion: door === 'link' ? project.privateLinkVersion : null,
     idempotencyKey: body.idempotencyKey,
     consent:
       body.consentVersion !== undefined
         ? { version: body.consentVersion, givenAs: body.minorName ? 'guardian' : 'self' }
         : null,
-    maxFuture: door === 'private' ? project.maxFuturePrivate : project.maxFuturePublic,
+    maxFuture: maxFuture(project, door),
     onLimit: visitor ? 'refuse' : 'hold',
     reminders: mail.reminders,
     now: s.now,
@@ -241,14 +231,9 @@ function checkChange(booking: Booking, eventType: EventType, now: number): void 
   if (!canChange(booking, eventType, now)) throw new ApiError(409, 'too_late')
 }
 
-async function findEventType(
-  c: Ctx,
-  slug: string | undefined,
-  privateToken: string | undefined,
-): Promise<EventType> {
-  const door = await doorOf(c, privateToken)
+async function findEventType(c: Ctx, slug: string | undefined, door: Door): Promise<EventType> {
   const types = await listEventTypes(c.get('s').db, c.get('project').id)
-  const eventType = types.find((type) => type.slug === slug && opensThrough(type, door))
+  const eventType = types.find((type) => type.slug === slug && opens(type, door))
   if (!eventType) throw new ApiError(404, 'unknown_event_type')
   return eventType
 }

@@ -15,8 +15,6 @@ export function MyAppointments() {
     )
   }
   const { appointments, emailHint, person, remembered, canBook } = visitor.me
-  // Whoever came through the private link books again through it.
-  const again = appointments[0]?.bookAgain ?? '/'
   return (
     <section class="card narrow">
       <Title>Tus citas</Title>
@@ -25,9 +23,9 @@ export function MyAppointments() {
       ) : (
         <AppointmentList appointments={appointments} />
       )}
-      {canBook[again === '/' ? 'public' : 'private'] ? (
+      {canBook.public ? (
         <p class="actions">
-          <a class="button secondary" href={again}>
+          <a class="button secondary" href="/">
             Reservar otra cita
           </a>
         </p>

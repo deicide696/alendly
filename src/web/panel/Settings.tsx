@@ -214,7 +214,7 @@ function Limits({ state, reload }: PanelProps) {
       <h2>Máximo de citas próximas por persona</h2>
       <div class="grid">
         <Field
-          label="En la página pública"
+          label="Persona nueva"
           type="number"
           min={1}
           max={50}
@@ -223,7 +223,7 @@ function Limits({ state, reload }: PanelProps) {
           required
         />
         <Field
-          label="Con el enlace privado"
+          label="Quien ya viene"
           type="number"
           min={1}
           max={50}

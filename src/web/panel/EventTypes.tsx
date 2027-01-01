@@ -92,8 +92,8 @@ function EventType({ type, reload }: { type: PanelEventType; reload: () => void 
         <span class="facts">
           {[
             type.active ? `${type.durationMin} minutos` : 'No se puede reservar',
-            type.inPublic && 'página pública',
-            type.inPrivate && 'enlace privado',
+            type.inPublic && 'personas nuevas',
+            type.inPrivate && 'quien ya viene',
           ]
             .filter(Boolean)
             .join(' · ')}

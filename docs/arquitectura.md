@@ -44,7 +44,7 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 
 | Ruta                                               | Para qué                                                                      |
 | -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `POST /api/event-types`                            | Tipos de cita de la entrada pública, o de la privada con su enlace            |
+| `POST /api/event-types`                            | Los tipos de cita que abre el enlace privado                                  |
 | `POST /api/slots`                                  | Los cupos de un mes y del siguiente, agrupados por el día del cliente         |
 | `POST /api/bookings`                               | Reservar                                                                      |
 | `POST /api/google/sign-in`, `/finish`              | Entrar con Google, quien reserva o el profesional                             |
@@ -56,9 +56,9 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 
 Leer tipos de cita y cupos es `POST` porque la petición puede llevar el código de un enlace, y en la dirección quedaría escrito en los registros.
 
-Entrar con Google o con un código responde quién es la persona, con su correo y su celular tapados, y sus citas. A quien vuelve con la sesión abierta, eso le llega escrito en la página.
+Entrar con Google o con un código responde quién es la persona, con su correo y su celular tapados, sus citas y lo que puede reservar. A quien vuelve con la sesión abierta, eso le llega escrito en la página.
 
-Páginas: `/` (nuevos), `/privado#…` (quienes ya son clientes), `/citas`, `/cita#…`, `/panel` y `/entrar`, donde Google devuelve a la persona. Lo que va después de `#` no llega al servidor ni a sus registros.
+Páginas: `/` (nuevos, y quienes ya vinieron), `/privado#…` (clientes que Alendly todavía no conoce), `/citas`, `/cita#…`, `/panel` y `/entrar`, donde Google devuelve a la persona. Lo que va después de `#` no llega al servidor ni a sus registros.
 
 ## Decisiones
 
@@ -86,3 +86,5 @@ Páginas: `/` (nuevos), `/privado#…` (quienes ya son clientes), `/citas`, `/ci
 16. **Al panel solo se entra con Google.** No hay contraseña ni código que robar, y la verificación en dos pasos es la que tenga la cuenta. Las cuentas habilitadas están en el archivo de configuración, no en el panel, y se revisan en cada petición. La sesión dura doce horas.
 17. **Nada de Google corre en la página.** El botón lleva a Google y Google devuelve a `/entrar`: no hay scripts de terceros. Alendly pide solo el nombre y el correo, no guarda ninguna llave de quien reserva y no recibe ningún permiso sobre su cuenta. A quien reserva, Google le pide escoger la cuenta solo cuando hace falta: la primera vez, si tiene varias abiertas o si acaba de salir. En el panel la pide siempre. Dentro de Instagram o Facebook, donde Google no deja entrar, el botón no aparece.
 18. **Pocos viajes, y ninguno sin límite.** Desde un celular con mala señal se nota cada viaje al servidor. Por eso la página llega con todo lo que necesita para mostrarse, cada consulta de cupos trae dos meses y volver de Google no la carga otra vez. Ninguna respuesta se espera más de 15 segundos, o 30 si cambia algo: después la página lo dice y deja intentar de nuevo, y lo que solo es leer lo intenta sola cuando vuelve la conexión. Volver a enviar la misma reserva no crea otra, porque lleva el mismo identificador.
+19. **El enlace privado se necesita una sola vez.** Quien entra con Google o con un código y ya tuvo una cita recibe en la página pública lo que abre el enlace: los tipos de cita de clientes y su límite de citas próximas. «Ya tuvo una cita» es que una confirmada haya terminado, o que haya reservado con el enlace privado vigente. Si el profesional cambia el enlace, quien solo reservó con el anterior y nunca vino deja de verlos. Una cita de la página pública que se canceló no cuenta, y escribir el correo de otra persona tampoco.
+20. **El horario de siempre no espera al calendario.** Si en las últimas seis citas de alguien se repiten tipo, día de la semana y hora, la página llega con las próximas fechas de ese horario y las cruza con los cupos que de todos modos pide al abrir. Así no hay otra consulta a Google, y solo se ofrecen las que están libres.

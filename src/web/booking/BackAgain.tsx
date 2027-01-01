@@ -63,16 +63,19 @@ export function NextAppointment({ me }: { me: MeAnswer }) {
 /** Whoever comes every week most likely wants the same day and hour again. */
 export function UsualTime({
   eventType,
+  next,
   times,
   timeZone,
   onPick,
 }: {
   eventType: PublicEventType
-  times: number[]
+  /** The first of those dates, free or not. */
+  next: number
+  /** The free ones, or `null` while nobody knows. */
+  times: number[] | null
   timeZone: string
   onPick: (at: number) => void
 }) {
-  const [first] = times as [number]
   const short = new Intl.DateTimeFormat(locale, { timeZone, day: 'numeric', month: 'short' })
   return (
     <section class="usual">
@@ -80,21 +83,30 @@ export function UsualTime({
       <p class="facts">
         {eventType.name}
         <br />
-        {formatWeekday(first, timeZone, locale)}, {formatTime(first, timeZone, locale)}
+        {formatWeekday(next, timeZone, locale)}, {formatTime(next, timeZone, locale)}
       </p>
-      <ul>
-        {times.map((at) => (
-          <li key={at}>
-            <button
-              type="button"
-              class="time"
-              aria-label={formatDay(at, timeZone, locale)}
-              onClick={() => onPick(at)}
-            >
-              {short.format(at).replace(' de ', ' ')}
-            </button>
-          </li>
-        ))}
+      <ul aria-busy={!times}>
+        {times
+          ? times.slice(0, 3).map((at) => (
+              <li key={at}>
+                <button
+                  type="button"
+                  class="time"
+                  aria-label={formatDay(at, timeZone, locale)}
+                  onClick={() => onPick(at)}
+                >
+                  {short.format(at).replace(' de ', ' ')}
+                </button>
+              </li>
+            ))
+          : // Their place, so that nothing moves under the finger.
+            [0, 1, 2].map((i) => (
+              <li key={i}>
+                <button type="button" class="time" disabled aria-label="Buscando">
+                  …
+                </button>
+              </li>
+            ))}
       </ul>
     </section>
   )
