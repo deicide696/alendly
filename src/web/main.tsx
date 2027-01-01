@@ -13,7 +13,7 @@ const Panel = later(() => import('./panel/Panel.tsx').then((module) => module.Pa
 function App() {
   const [path, setPath] = useState(location.pathname)
   useEffect(() => {
-    if (path === '/panel') document.title = `Panel de ${project.settings.brand.name}`
+    if (path === '/panel') document.title = `Panel · ${project.settings.brand.name}`
   }, [path])
 
   if (path === '/panel') return <Panel />

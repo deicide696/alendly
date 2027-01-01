@@ -98,7 +98,7 @@ export function Panel() {
 function Enter() {
   return (
     <section class="card narrow">
-      <Title>Panel de {project.settings.brand.name}</Title>
+      <Title>Entra al panel</Title>
       {googleWorksHere ? (
         <GoogleButton who="host" />
       ) : (
