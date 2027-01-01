@@ -23,7 +23,7 @@ Aplicarlo otra vez no duplica nada:
 | `brand.url`                 | Opcional. El sitio, en `https`: el nombre de cada página lleva allá                                                                                              |
 | `brand.colors`              | `primary`, `onPrimary` (texto sobre el principal), `background`, `surface` (tarjetas), `text`                                                                    |
 | `brand.fonts`               | Opcional. `heading` y `body`, cada una con `family` y un `file` `.woff2`                                                                                         |
-| `texts`                     | `welcome`, `privateWelcome` (enlace privado) y `afterBooking` (al terminar)                                                                                      |
+| `texts`                     | `welcome`, `privateWelcome` (enlace privado), `afterBooking` (al terminar) y `returning` (la pregunta junto a «Ingresar», para quien vuelve)                     |
 | `support`                   | `whatsapp` (solo números, con el código del país), `whatsappMessage`, `whatsappLabel` (lo que dice el enlace) y `email`                                          |
 | `whatNext`                  | Opcional. Lo que sigue después de reservar, por el `slug` de cada tipo de cita: `intro`, `title` y de uno a cinco `steps`. Sale al terminar y en la confirmación |
 | `emergency`                 | `text` y `phones` (hasta tres, cada uno con `label` y `number`, que salen como botones), para decir en cada página que la agenda no atiende emergencias          |

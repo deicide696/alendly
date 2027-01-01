@@ -489,20 +489,22 @@ input.code {
 }
 /* The way in for whoever comes back, quieter than what everybody came for */
 .been-here {
-  width: 100%;
-  min-height: 44px;
-  border: 0;
-  background: none;
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
 }
-.been-here strong {
-  color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+.been-here p {
+  font-weight: 600;
+}
+.types + .been-here {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
 }
 .shortcuts {
   display: grid;
-  gap: 8px;
+  gap: 16px;
 }
 
 /* The same three dates every week, side by side */

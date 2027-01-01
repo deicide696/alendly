@@ -99,6 +99,8 @@ export const ProjectSettingsSchema = z.strictObject({
     privateWelcome: z.string().max(300).default(''),
     /** Shown once the booking is made. */
     afterBooking: z.string().max(600).default(''),
+    /** Beside the button to sign in, in the word this client uses for whoever comes back. */
+    returning: z.string().min(1).max(60).default('¿Ya has reservado antes?'),
   }),
   support: z
     .strictObject({

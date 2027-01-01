@@ -1,13 +1,16 @@
 import type { MeAnswer, PublicEventType } from '../../shared/api.ts'
 import { formatDay, formatTime, formatWeekday } from '../../shared/format.ts'
-import { locale, myTimeZone } from '../project.ts'
+import { locale, myTimeZone, project } from '../project.ts'
 
-/** For whoever this browser does not know yet: one line, below what everybody came for. */
+/** For whoever this browser does not know yet, below what everybody came for. */
 export function BeenHere({ onEnter }: { onEnter: () => void }) {
   return (
-    <button type="button" class="been-here" onClick={onEnter}>
-      ¿Ya has reservado? <strong>Entra</strong>
-    </button>
+    <div class="been-here">
+      <p>{project.settings.texts.returning}</p>
+      <button type="button" class="button" onClick={onEnter}>
+        Ingresar
+      </button>
+    </div>
   )
 }
 
