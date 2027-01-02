@@ -1,6 +1,6 @@
 {
   "name": "alendly",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "private": true,
   "description": "Plataforma de agendamiento genérica: motor de cupos, página de reserva y panel del profesional sobre Cloudflare Workers y Supabase.",
   "license": "MIT",

@@ -1,8 +1,11 @@
-# Publica la agenda cada vez que cambian sus archivos en main, o cuando lo pidas en Actions.
+# Revisa la agenda en cada pull request, y la publica cuando cambian sus archivos en main o cuando lo
+# pidas en Actions.
 name: Agenda
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths: ['CARPETA/**']
   push:
     branches: [main]
     paths: ['CARPETA/**']
@@ -10,14 +13,29 @@ on:
 permissions:
   contents: read
 
-# Una publicación a la vez, y la que empezó termina.
-concurrency:
-  group: agenda
-
 jobs:
+  revisar:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: CARPETA
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx alendly check
+
   publicar:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Una publicación a la vez, y la que empezó termina.
+    concurrency:
+      group: agenda
     defaults:
       run:
         working-directory: CARPETA

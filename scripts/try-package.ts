@@ -49,6 +49,7 @@ try {
   ) as [{ filename: string }]
   mkdirSync(agenda)
   sh('git', ['init', '--quiet'], project)
+  sh('npm', ['init', '-y'])
   sh('npm', ['install', '--no-audit', '--no-fund', join(project, packed.filename)])
 
   step('init, check y secret')
@@ -56,8 +57,15 @@ try {
   const workflow = readFileSync(join(project, '.github/workflows/agenda.yml'), 'utf8')
   assert.match(workflow, /paths: \['agenda\/\*\*'\]/)
   assert.match(workflow, /working-directory: agenda\n/)
+  assert.doesNotMatch(workflow, /CARPETA/)
   assert.ok(existsSync(join(agenda, '.gitignore')))
+  // With an agenda of their own, the logo of the example is of no use.
+  const logo = join(agenda, 'logo.svg')
+  const example = readFileSync(logo)
+  rmSync(logo)
   assert.match((await alendly(['init'])).said, /alendly\.json ya estaba/)
+  assert.ok(!existsSync(logo))
+  writeFileSync(logo, example)
   const secret = (await alendly(['secret'])).said.trim()
   assert.match(secret, /^[\w-]{43}$/)
   const where = {
@@ -79,6 +87,9 @@ try {
 }
 
 async function tryDev(): Promise<void> {
+  const file = join(agenda, 'alendly.json')
+  const config = readFileSync(file, 'utf8')
+  writeFileSync(file, config.replace('profesional@example.com', 'otra-persona@example.net'))
   const child = spawn(process.execPath, ['node_modules/alendly/dist/cli/index.js', 'dev'], {
     cwd: agenda,
     stdio: 'inherit',
@@ -91,8 +102,16 @@ async function tryDev(): Promise<void> {
   assert.match(asset.headers.get('cache-control')!, /immutable/)
   const inbox = await fetch('http://localhost:8788/')
   assert.match(await inbox.text(), /Correos de prueba/)
+  // Whoever opens the panel has an account in the fake Google, and a wrong call takes nothing down.
+  assert.equal((await fetch('http://localhost:8788/google/auth')).status, 400)
+  const query = new URLSearchParams({ scope: 'openid', state: 'x', redirect_uri: 'http://x.test' })
+  const accounts = await fetch(`http://localhost:8788/google/auth?${query}`)
+  assert.match(await accounts.text(), /otra-persona@example\.net/)
+
   child.kill('SIGTERM')
   await gone
+  for (const port of [8787, 8788]) await assert.rejects(fetch(`http://localhost:${port}/`))
+  writeFileSync(file, config)
 }
 
 async function open(url: string): Promise<string> {
