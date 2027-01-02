@@ -18,7 +18,7 @@ import type { PanelProps } from './Panel.tsx'
 /** What Google answered, from the address it came back to: see src/worker/routes/google.ts. */
 const GOOGLE_RESULTS: Record<string, { kind: 'success' | 'error'; text: string }> = {
   conectado: { kind: 'success', text: 'Tu Google Calendar quedó conectado.' },
-  cancelado: { kind: 'error', text: 'No conectaste tu Google Calendar.' },
+  cancelado: { kind: 'error', text: 'Tu Google Calendar no quedó conectado.' },
   vencido: { kind: 'error', text: 'Pasó mucho tiempo. Conéctalo otra vez.' },
   permisos: {
     kind: 'error',
@@ -45,8 +45,8 @@ function Links({ state, reload }: PanelProps) {
   return (
     <div class="card">
       <h2>Tus enlaces</h2>
-      <CopyLink label="Para quien reserva por primera vez" url={state.publicUrl} />
-      <CopyLink label="Privado, para quien ya viene a citas" url={state.privateUrl} />
+      <CopyLink label="Público, para quien viene por primera vez" url={state.publicUrl} />
+      <CopyLink label="Privado, para quien ya viene" url={state.privateUrl} />
       {asking ? (
         <Confirm
           text="¿Crear otro enlace privado? El de ahora deja de servir y tendrás que enviar el nuevo."
@@ -107,13 +107,13 @@ function Google({ state, reload }: PanelProps) {
       {google.status === 'active' ? (
         <>
           <p>
-            Conectado con <strong>{google.email}</strong>. Ahí se crean las citas, con su enlace de
-            Meet.
+            Conectado con <strong>{google.email}</strong>. Ahí se crean las citas, con el enlace de
+            la videollamada.
           </p>
           <Calendars />
           {asking ? (
             <Confirm
-              text="¿Desconectar tu calendario? Tu página deja de mostrar horarios. Las citas que ya están en tu calendario no se borran."
+              text="¿Desconectar tu calendario? Nadie podrá reservar hasta que lo conectes otra vez. Tus citas no se borran."
               action="Desconectar"
               busy={busy}
               onYes={() =>
@@ -133,10 +133,7 @@ function Google({ state, reload }: PanelProps) {
           {error && <Notice kind="error">{error.text}</Notice>}
         </>
       ) : (
-        <p>
-          Alendly lee solo cuándo estás en algo, no qué es, y crea las citas en tu calendario. No ve
-          tu correo.
-        </p>
+        <p>La agenda solo ve si una hora está ocupada, y crea ahí tus citas.</p>
       )}
     </div>
   )
@@ -159,21 +156,23 @@ function Calendars() {
   const chosen = ids ?? others.filter((calendar) => calendar.blocks).map(({ id }) => id)
   return (
     <div>
-      <h3>Qué calendarios te ocupan</h3>
-      {calendars.map((calendar) => (
-        <Check
-          key={calendar.id}
-          checked={calendar.primary || chosen.includes(calendar.id)}
-          disabled={calendar.primary}
-          onValue={(checked) => {
-            setSaved(false)
-            setIds(checked ? [...chosen, calendar.id] : chosen.filter((id) => id !== calendar.id))
-          }}
-        >
-          {calendar.name}
-          {calendar.primary && ' (el de las citas)'}
-        </Check>
-      ))}
+      <h3>No se ofrecen horas si tienes algo en:</h3>
+      <div class="checks">
+        {calendars.map((calendar) => (
+          <Check
+            key={calendar.id}
+            checked={calendar.primary || chosen.includes(calendar.id)}
+            disabled={calendar.primary}
+            onValue={(checked) => {
+              setSaved(false)
+              setIds(checked ? [...chosen, calendar.id] : chosen.filter((id) => id !== calendar.id))
+            }}
+          >
+            {calendar.name}
+            {calendar.primary && ' (el de las citas)'}
+          </Check>
+        ))}
+      </div>
       {error && <Notice kind="error">{error.text}</Notice>}
       {saved && <Notice kind="success">Guardado.</Notice>}
       {ids && !saved && (
@@ -212,7 +211,7 @@ function Limits({ state, reload }: PanelProps) {
         })
       }}
     >
-      <h2>Citas próximas por persona</h2>
+      <h2>Máximo de citas próximas por persona</h2>
       <div class="grid">
         <Field
           label="En la página pública"
@@ -246,11 +245,8 @@ function SignOut({ state, reload }: PanelProps) {
   const { busy, error, run } = useAction()
   return (
     <div class="card">
-      <h2>Tu sesión</h2>
-      <p>
-        Entraste como {state.host.account}. Al cerrar la sesión, se cierra en todos tus
-        dispositivos.
-      </p>
+      <h2>Tu cuenta</h2>
+      <p>Entraste con {state.host.account}.</p>
       {error && <Notice kind="error">{error.text}</Notice>}
       <Button
         busy={busy}
@@ -261,7 +257,7 @@ function SignOut({ state, reload }: PanelProps) {
           })
         }
       >
-        Cerrar sesión
+        Salir de todos tus dispositivos
       </Button>
     </div>
   )

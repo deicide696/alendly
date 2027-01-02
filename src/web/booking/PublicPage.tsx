@@ -1,4 +1,5 @@
 import { project } from '../project.ts'
+import { NextAppointment, NothingYet } from './BackAgain.tsx'
 import { BookingFlow } from './BookingFlow.tsx'
 import { NotMe } from './ThisDevice.tsx'
 import { useVisitor } from './visitor.ts'
@@ -7,29 +8,21 @@ import { useVisitor } from './visitor.ts'
 export function PublicPage() {
   const visitor = useVisitor()
   const { me } = visitor
+  const { welcome } = project.settings.texts
   return (
     <BookingFlow
       title={me?.person ? `Hola, ${me.person.name.split(' ')[0]}` : 'Reserva tu cita'}
       intro={
-        <>
-          <p>{project.settings.texts.welcome}</p>
-          {me && me.appointments.length > 0 && (
-            <p>
-              <a href="/citas">Ver mis próximas citas</a>
-            </p>
-          )}
-        </>
-      }
-      visitor={visitor}
-      after={
-        me ? (
-          <NotMe visitor={visitor} />
+        me?.person ? (
+          <NextAppointment me={me} />
+        ) : me ? (
+          <NothingYet visitor={visitor} />
         ) : (
-          <p>
-            ¿Ya tienes una cita? <a href="/citas">Mírala, muévela o cancélala</a>
-          </p>
+          welcome && <p>{welcome}</p>
         )
       }
+      visitor={visitor}
+      after={me?.person && <NotMe visitor={visitor} />}
     />
   )
 }

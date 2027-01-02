@@ -71,6 +71,8 @@ export interface MyAppointment {
   meetUrl: string | null
   /** False when it is too late to change it online. */
   canChange: boolean
+  /** Where this person books again: the door this one came through. */
+  bookAgain: string
 }
 
 /** Who is visiting. Their address and phone never come back whole, not even to them. */
@@ -86,6 +88,8 @@ export interface MeAnswer {
   needsConsent: boolean
   /** Whether one more appointment fits, by the public page and by the private link. */
   canBook: { public: boolean; private: boolean }
+  /** Free slots on the weekday and at the hour of their last appointment. */
+  usual?: { eventType: string; times: number[] } | null
   appointments: MyAppointment[]
 }
 

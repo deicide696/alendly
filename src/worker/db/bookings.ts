@@ -17,6 +17,9 @@ export interface Booking {
   blocked_to: number
   status: BookingStatus
   canceled_by: 'client' | 'host' | 'calendar' | null
+  moved_by: 'client' | 'host' | 'calendar' | null
+  /** Of the private link it came through; `null` for the public page. */
+  private_link_version: number | null
   client_time_zone: string
   details_enc: string | null
   meeting_enc: string | null
@@ -48,6 +51,7 @@ export interface NewBooking {
   contact: { id: string; emailFp: string; phoneFp: string; dataEnc: string; update: boolean }
   detailsEnc: string
   clientTimeZone: string
+  privateLinkVersion: number | null
   idempotencyKey: string
   consent: { version: string; givenAs: 'self' | 'guardian' } | null
   maxFuture: number
@@ -111,15 +115,15 @@ export async function book(db: Database, input: NewBooking): Promise<BookResult>
         ranked AS (SELECT load.*, total - min(total) OVER () AS ahead FROM load)
         INSERT INTO alendly.bookings (
           id, project_id, event_type_id, host_id, contact_id, starts_at, ends_at,
-          blocked_from, blocked_to, status, held_until, client_time_zone, details_enc,
-          idempotency_key, change_id, created_at, updated_at)
+          blocked_from, blocked_to, status, held_until, client_time_zone, private_link_version,
+          details_enc, idempotency_key, change_id, created_at, updated_at)
         SELECT ${input.id}, ${input.projectId}, ${et.id}, r.host_id,
                CASE WHEN fits THEN (SELECT id FROM person) END,
                ${input.startsAt}::bigint, ${endsAt}::bigint,
                ${blockedFrom}::bigint, ${blockedTo}::bigint,
                CASE WHEN fits THEN 'confirmed' ELSE 'held' END,
                CASE WHEN NOT fits THEN ${now + HOLD}::bigint END,
-               ${input.clientTimeZone},
+               ${input.clientTimeZone}, ${input.privateLinkVersion}::int,
                CASE WHEN fits THEN ${input.detailsEnc} END,
                ${input.idempotencyKey}, ${input.id}, ${now}::bigint, ${now}::bigint
           FROM ranked r, future
@@ -222,6 +226,7 @@ export async function move(
            SET starts_at = starts_at + ${shift}, ends_at = ends_at + ${shift},
                blocked_from = blocked_from + ${shift}, blocked_to = blocked_to + ${shift},
                revision = revision + 1, change_id = ${changeId}, updated_at = ${options.now},
+               moved_by = ${options.by},
                synced_revision = CASE WHEN ${options.by === 'calendar'}::boolean
                                       THEN revision + 1 ELSE synced_revision END
          WHERE id = ${booking.id} AND status = 'confirmed' AND revision = ${booking.revision}

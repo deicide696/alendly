@@ -29,6 +29,7 @@ export function Panel() {
     addEventListener('hashchange', read)
     return () => removeEventListener('hashchange', read)
   }, [])
+  const [seen] = useState(() => new Set<Tab>())
   const state = useLoad((signal) => call<PanelState>('/panel/state', undefined, { signal }), [])
 
   // The session may end while something else is being saved.
@@ -60,6 +61,8 @@ export function Panel() {
     )
   }
 
+  // What was changed and not saved is still there after looking at another tab.
+  seen.add(tab)
   const { data } = state
   const props = { state: data, reload: state.reload }
   return (
@@ -76,8 +79,16 @@ export function Panel() {
     >
       <Warnings {...props} />
       {tab === 'citas' && <Appointments {...props} />}
-      {tab === 'horario' && <Schedule {...props} />}
-      {tab === 'tipos' && <EventTypes {...props} />}
+      {seen.has('horario') && (
+        <div hidden={tab !== 'horario'}>
+          <Schedule {...props} />
+        </div>
+      )}
+      {seen.has('tipos') && (
+        <div hidden={tab !== 'tipos'}>
+          <EventTypes {...props} />
+        </div>
+      )}
       {tab === 'ajustes' && <Settings {...props} />}
     </PanelFrame>
   )
@@ -87,14 +98,14 @@ export function Panel() {
 function Enter() {
   return (
     <section class="card narrow">
-      <Title>Panel de {project.settings.brand.name}</Title>
+      <Title>Entra al panel</Title>
       {googleWorksHere ? (
         <GoogleButton who="host" />
       ) : (
         <Notice kind="error">
           {project.google
             ? 'Google no deja entrar desde esta aplicación. Abre esta página en Safari o en Chrome.'
-            : 'Esta instalación todavía no tiene los datos de Google, y sin ellos no se puede entrar.'}
+            : 'Falta configurar Google en esta agenda. Sin eso no se puede entrar.'}
         </Notice>
       )}
     </section>
@@ -135,15 +146,15 @@ function Warnings({ state, reload }: PanelProps) {
         <Notice kind="error">
           <p>
             {google.status === 'broken'
-              ? 'Google cortó la conexión con tu calendario. Tu página no muestra horarios hasta que lo conectes otra vez.'
-              : 'Tu página no muestra horarios hasta que conectes tu Google Calendar.'}
+              ? 'Google cortó la conexión con tu calendario. Nadie puede reservar hasta que lo conectes otra vez.'
+              : 'Nadie puede reservar hasta que conectes tu Google Calendar.'}
           </p>
           {google.configured ? (
             <a class="button primary" href="/api/google/start">
               Conectar Google Calendar
             </a>
           ) : (
-            <p>Esta instalación todavía no tiene los datos de Google.</p>
+            <p>Falta configurar Google en esta agenda.</p>
           )}
         </Notice>
       )}
@@ -151,13 +162,13 @@ function Warnings({ state, reload }: PanelProps) {
         <Notice kind="error">
           <p>
             {failedJobs === 1
-              ? 'Hay 1 aviso o evento que no pudo salir.'
-              : `Hay ${failedJobs} avisos o eventos que no pudieron salir.`}
+              ? 'Un correo o una cita del calendario no se pudo enviar.'
+              : `${failedJobs} correos o citas del calendario no se pudieron enviar.`}
           </p>
           <Button
             onClick={() => void call('/panel/jobs/retry', {}).then(() => setTimeout(reload, 1500))}
           >
-            Intentar otra vez
+            Volver a intentar
           </Button>
         </Notice>
       )}

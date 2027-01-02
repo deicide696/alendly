@@ -32,13 +32,19 @@ export function consentUrl(
   })
 }
 
-/** Only who they are. The choice of account always shows: the device may be shared. */
+/**
+ * Only who they are. Without `prompt`, Google asks the first time and then lets through whoever has
+ * one account open: https://developers.google.com/identity/openid-connect/openid-connect
+ */
 export function signInUrl(
   to: Endpoints,
   client: GoogleClient,
-  options: { state: string; challenge: string },
+  options: { state: string; challenge: string; choose: boolean },
 ): string {
-  return authUrl(to, client, options, { scope: 'openid email profile', prompt: 'select_account' })
+  return authUrl(to, client, options, {
+    scope: 'openid email profile',
+    ...(options.choose ? { prompt: 'select_account' } : {}),
+  })
 }
 
 function authUrl(

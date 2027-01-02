@@ -14,11 +14,13 @@ export function Schedule({ state, reload }: PanelProps) {
   const [overrides, setOverrides] = useState(state.overrides)
   const [day, setDay] = useState('')
   const [saved, setSaved] = useState(false)
+  const [pending, setPending] = useState(false)
   const { busy, error, run } = useAction()
 
   const change = <T,>(set: (value: T) => void) => {
     return (value: T) => {
       setSaved(false)
+      setPending(true)
       set(value)
     }
   }
@@ -31,17 +33,54 @@ export function Schedule({ state, reload }: PanelProps) {
     run(async () => {
       await call('/panel/schedule', { weekly, overrides }, { method: 'PUT' })
       setSaved(true)
+      setPending(false)
       reload()
     })
+
+  const dates = Object.keys(overrides).sort()
+  // The day of the professional, whatever the device says.
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: state.host.timeZone }).format()
 
   return (
     <section>
       <Title>Horario</Title>
-      <p>
-        Las horas en que atiendes. Lo que ya tengas en Google Calendar se descuenta solo. Zona
-        horaria: {formatZone(Date.now(), state.host.timeZone, locale)}.
-      </p>
       <div class="card">
+        <h2>Cerrar o cambiar un día</h2>
+        <p>Para festivos, vacaciones o un día con otras horas.</p>
+        {dates.map((date) => (
+          <DayHours
+            key={date}
+            name={formatDay(Date.parse(`${date}T12:00:00Z`), 'UTC', locale)}
+            hours={overrides[date]!}
+            onHours={(hours) => changeOverrides({ ...overrides, [date]: hours })}
+            onRemove={() => {
+              const { [date]: _, ...rest } = overrides
+              changeOverrides(rest)
+            }}
+          />
+        ))}
+        {dates.length > 0 && (
+          <p class="hint">Las citas que ya tienes en esos días siguen en pie.</p>
+        )}
+        <form
+          class="inline"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!overrides[day]) changeOverrides({ ...overrides, [day]: [] })
+            setDay('')
+          }}
+        >
+          <Field label="Fecha" type="date" min={today} value={day} onValue={setDay} required />
+          <Button type="submit">Cerrar este día</Button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Cada semana</h2>
+        <p>
+          Las horas en que atiendes, en {formatZone(Date.now(), state.host.timeZone, locale)}. Lo
+          que tengas en Google Calendar no se ofrece.
+        </p>
         {DAYS.map((name, i) => (
           <DayHours
             key={name}
@@ -52,48 +91,22 @@ export function Schedule({ state, reload }: PanelProps) {
         ))}
       </div>
 
-      <h2>Días distintos</h2>
-      <p>Para cerrar un día, como un festivo, o atender en otras horas.</p>
-      <div class="card">
-        {Object.keys(overrides)
-          .sort()
-          .map((date) => (
-            <DayHours
-              key={date}
-              name={formatDay(Date.parse(`${date}T12:00:00Z`), 'UTC', locale)}
-              hours={overrides[date]!}
-              onHours={(hours) => changeOverrides({ ...overrides, [date]: hours })}
-              onRemove={() => {
-                const { [date]: _, ...rest } = overrides
-                changeOverrides(rest)
-              }}
-            />
-          ))}
-        <form
-          class="inline"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!overrides[day]) changeOverrides({ ...overrides, [day]: [] })
-            setDay('')
-          }}
-        >
-          <Field label="Fecha" type="date" value={day} onValue={setDay} required />
-          <Button type="submit">Agregar día</Button>
-        </form>
-      </div>
-
-      <div class="save">
-        {wrong && (
-          <Notice kind="error">
-            Revisa las horas: cada franja termina después de empezar y no se cruza con otra.
-          </Notice>
-        )}
-        {error && <Notice kind="error">{error.text}</Notice>}
-        {saved && <Notice kind="success">Guardamos tu horario.</Notice>}
-        <Button kind="primary" busy={busy} disabled={wrong} onClick={() => void save()}>
-          Guardar horario
-        </Button>
-      </div>
+      {(pending || saved || error) && (
+        <div class="save">
+          {wrong && (
+            <Notice kind="error">
+              Revisa las horas: hay una que termina antes de empezar o que se cruza con otra.
+            </Notice>
+          )}
+          {error && <Notice kind="error">{error.text}</Notice>}
+          {saved && <Notice kind="success">Horario guardado.</Notice>}
+          {pending && (
+            <Button kind="primary" busy={busy} disabled={wrong} onClick={() => void save()}>
+              Guardar horario
+            </Button>
+          )}
+        </div>
+      )}
     </section>
   )
 }
@@ -121,7 +134,7 @@ function DayHours({
     <fieldset class="hours">
       <legend>{name}</legend>
       <div>
-        {hours.length === 0 && <p class="facts">Cerrado</p>}
+        {hours.length === 0 && <p class="facts">No atiendes</p>}
         {hours.map((h, i) => (
           <div key={i} class="range">
             <input

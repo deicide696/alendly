@@ -11,7 +11,7 @@ test('la profesional ve una cita, la mueve, la cancela y borra los datos', async
 
   await card.getByRole('button', { name: 'Mover' }).click()
   const time = await pickTime(page, 2)
-  await nextMail('panel@example.com', /cambió/, () =>
+  await nextMail('panel@example.com', /^Nueva hora: /, () =>
     card.getByRole('button', { name: 'Mover la cita' }).click(),
   )
   await expect(card.locator('.when')).toContainText(time)
@@ -29,8 +29,12 @@ test('la profesional ve una cita, la mueve, la cancela y borra los datos', async
 
 test('un día cerrado deja de ofrecerse', async ({ page }) => {
   const days = page.locator('.days button:enabled')
-  await page.goto('/?tipo=primera-cita')
-  await expect(days.first()).toBeVisible()
+  const open = async () => {
+    await page.goto('/?tipo=primera-cita')
+    await page.getByRole('button', { name: 'Ver calendario' }).click()
+    await expect(days.first()).toBeVisible()
+  }
+  await open()
   // On the last days of a month, the one to close is in the next.
   const monthEnds = (await days.count()) < 2
   const seeMonth = async () => {
@@ -47,11 +51,11 @@ test('un día cerrado deja de ofrecerse', async ({ page }) => {
 
   await page.goto('/panel#horario')
   await page.getByLabel('Fecha').fill(date)
-  await page.getByRole('button', { name: 'Agregar día' }).click()
+  await page.getByRole('button', { name: 'Cerrar este día' }).click()
   await page.getByRole('button', { name: 'Guardar horario' }).click()
-  await expect(page.getByText('Guardamos tu horario.')).toBeVisible()
+  await expect(page.getByText('Horario guardado.')).toBeVisible()
 
-  await page.goto('/?tipo=primera-cita')
+  await open()
   await seeMonth()
   await expect(
     page.locator('.days').getByRole('button', { name: label, exact: true }),
@@ -67,7 +71,7 @@ test('dejar de ofrecer un tipo de cita lo quita de la página', async ({ page })
     await card.getByRole('button', { name: 'Guardar' }).click()
     await expect(card.getByText('Guardado.')).toBeVisible()
     await page.goto('/')
-    await expect(page.getByRole('button', { name: /Primera cita/ })).toBeVisible()
+    await expect(page.locator('.types').getByText('Primera cita')).toBeVisible()
   }
   await set(false)
   await expect(page.getByRole('button', { name: /Cita para dos/ })).toHaveCount(0)

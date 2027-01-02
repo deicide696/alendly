@@ -3,6 +3,7 @@ import { MINUTE } from '../shared/slots.ts'
 import { eventTypeById, listEventTypes, type EventType } from './db/agenda.ts'
 import { bookingsOfContact, type Booking } from './db/bookings.ts'
 import { hasConsent, type Contact } from './db/people.ts'
+import { doorPath } from './doors.ts'
 import type { Ctx } from './http.ts'
 import { openMeeting } from './jobs.ts'
 import type { Visitor } from './visitor.ts'
@@ -44,6 +45,7 @@ export async function toAppointment(
     status: booking.status === 'canceled' ? 'canceled' : 'confirmed',
     meetUrl: meeting?.meetUrl ?? null,
     canChange: canChange(booking, eventType, s.now),
+    bookAgain: await doorPath(s.vault, booking),
   }
 }
 

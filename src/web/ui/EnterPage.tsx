@@ -21,7 +21,7 @@ export function EnterPage({ goTo }: { goTo: (address: string) => void }) {
   if (!error) return <Loading text="Entrando…" />
   return (
     <section class="card narrow">
-      <Title>No pudiste entrar</Title>
+      <Title>No se pudo entrar</Title>
       <Notice kind="error">{textOf(error)}</Notice>
       <GoogleButton who={who} />
       <p class="actions">

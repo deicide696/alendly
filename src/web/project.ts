@@ -7,6 +7,10 @@ export const { locale } = project.settings
 
 export const myTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
+/** How the link to WhatsApp says it, also in the middle of a sentence. */
+export const whatsappLabel = project.settings.support.whatsappLabel
+export const whatsappWords = whatsappLabel.charAt(0).toLowerCase() + whatsappLabel.slice(1)
+
 export function whatsappUrl(): string | null {
   const { whatsapp, whatsappMessage } = project.settings.support
   if (!whatsapp) return null

@@ -67,7 +67,7 @@ describe('booking for the first time', () => {
       attendees: [{ email: 'marta@example.com' }],
     })
     const mail = w.fake.mails.find((m) => m.to === 'marta@example.com')!
-    expect(mail.subject).toBe('Tu cita con Laura Ejemplo: viernes 8 de enero, 10:00 a. m.')
+    expect(mail.subject).toBe('Tu cita: viernes 8 de enero, 10:00 a. m.')
     expect(mail.text).toContain(event!.hangoutLink)
     expect((await slots())['2027-01-08']).not.toContain(friday('10:00'))
   })
@@ -174,7 +174,7 @@ describe('nobody learns who is a client', () => {
     expect(days['2027-01-12']).not.toContain(tuesday)
     expect(days['2027-01-13']).not.toContain(wednesday)
     const mail = w.fake.mails.findLast((m) => m.to === 'marta@example.com')!
-    expect(mail.subject).toBe('Ya tienes una cita con Laura Ejemplo')
+    expect(mail.subject).toMatch(/^Ya tienes una cita: /)
     expect(w.fake.events.size).toBe(2)
   })
 

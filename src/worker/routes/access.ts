@@ -144,7 +144,11 @@ const TRIP = 10 * MINUTE
 const TRIP_PATH = '/api/google/sign-in'
 
 accessRoutes.post('/google/sign-in', async (c) => {
-  const body = await readBody(c, z.object({ for: z.enum(['client', 'host']) }))
+  const body = await readBody(
+    c,
+    // `choose`: they just left, or said they are somebody else.
+    z.object({ for: z.enum(['client', 'host']), choose: z.boolean().default(false) }),
+  )
   const s = c.get('s')
   if (!googleConfigured(s)) throw new ApiError(503, 'google_not_configured')
   await limit(c, 'google-ip', ip(c), 60, HOUR)
@@ -158,7 +162,8 @@ accessRoutes.post('/google/sign-in', async (c) => {
     path: TRIP_PATH,
     maxAge: TRIP / 1000,
   })
-  return c.json({ url: signInUrl(s.to, googleClient(c), { state, challenge }) })
+  const choose = body.choose || body.for === 'host'
+  return c.json({ url: signInUrl(s.to, googleClient(c), { state, challenge, choose }) })
 })
 
 accessRoutes.post('/google/sign-in/finish', async (c) => {

@@ -1,0 +1,113 @@
+import type { MeAnswer, PublicEventType } from '../../shared/api.ts'
+import { formatDay, formatTime, formatWeekday } from '../../shared/format.ts'
+import { personFromGoogle } from '../google.ts'
+import { locale, myTimeZone, project, whatsappUrl } from '../project.ts'
+import { Button, Notice, useAction } from '../ui/controls.tsx'
+import { GoogleButton, googleWorksHere } from '../ui/GoogleButton.tsx'
+import type { Visitor } from './visitor.ts'
+
+/** For whoever this browser does not know yet: one button and they are in. */
+export function BeenHere({ onCode }: { onCode: () => void }) {
+  const unproven = personFromGoogle()
+  const google = googleWorksHere && !unproven
+  return (
+    <div class="been-here">
+      <p>
+        {unproven
+          ? `Para ingresar con ${unproven.email} necesitas un código.`
+          : project.settings.texts.returning}
+      </p>
+      {google && <GoogleButton who="client" />}
+      <Button kind={google ? 'link' : undefined} onClick={onCode}>
+        {google ? 'Ingresar sin Google' : 'Ingresar'}
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * Somebody who came in and has no appointments yet, has them with another address, or comes since
+ * before the agenda: those need the private link once.
+ */
+export function NothingYet({ visitor }: { visitor: Visitor }) {
+  const { error, run } = useAction()
+  const whatsapp = whatsappUrl()
+  return (
+    <>
+      <p>
+        Todavía no tienes citas con <strong>{visitor.me!.emailHint}</strong>.{' '}
+        <Button kind="link" onClick={() => void run(() => visitor.forget())}>
+          Usar otra cuenta
+        </Button>
+      </p>
+      {whatsapp && (
+        <p>
+          {project.settings.texts.returning}{' '}
+          <a href={whatsapp} target="_blank" rel="noreferrer">
+            Pide tu enlace por WhatsApp
+          </a>
+        </p>
+      )}
+      {error && <Notice kind="error">{error.text}</Notice>}
+    </>
+  )
+}
+
+/** What somebody known reads first: they came to book, so what they already have takes one line. */
+export function NextAppointment({ me }: { me: MeAnswer }) {
+  const [next, ...others] = me.appointments
+  if (!next) return <p>Elige tu próxima cita.</p>
+  const { startsAt } = next
+  return (
+    <p>
+      {others.length > 0
+        ? `Tienes ${others.length + 1} citas. La próxima es el`
+        : 'Tu próxima cita es el'}{' '}
+      <strong>
+        {formatDay(startsAt, myTimeZone, locale)}, {formatTime(startsAt, myTimeZone, locale)}
+      </strong>
+      <br />
+      <a href="/citas">{others.length > 0 ? 'Ver tus citas' : 'Ver tu cita'}</a>
+    </p>
+  )
+}
+
+/** Whoever comes every week most likely wants the same day and hour again. */
+export function UsualTime({
+  eventType,
+  times,
+  timeZone,
+  onPick,
+}: {
+  eventType: PublicEventType
+  times: number[]
+  timeZone: string
+  onPick: (at: number) => void
+}) {
+  const [first] = times as [number]
+  const short = new Intl.DateTimeFormat(locale, { timeZone, day: 'numeric', month: 'short' })
+  return (
+    <section class="usual">
+      <h2>Tu horario de siempre</h2>
+      <p class="facts">
+        {eventType.name}
+        <br />
+        {formatWeekday(first, timeZone, locale)}, {formatTime(first, timeZone, locale)}
+      </p>
+      <ul>
+        {times.map((at) => (
+          <li key={at}>
+            <button
+              type="button"
+              class="time"
+              aria-label={formatDay(at, timeZone, locale)}
+              onClick={() => onPick(at)}
+            >
+              {short.format(at).replace(' de ', ' ')}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

@@ -1,6 +1,6 @@
 import type { ProjectSettings } from '../shared/config.ts'
 import { MINUTE } from '../shared/slots.ts'
-import { connectionOf, hostById, type Host } from './db/agenda.ts'
+import { connectionOf, eventTypeById, hostById, type Host } from './db/agenda.ts'
 import {
   bookingById,
   bookingsOfContact,
@@ -13,6 +13,7 @@ import {
 import { claimJobs, finishJob, postponeJob, retryJob, type Job } from './db/jobs.ts'
 import { accessCodeById, contactById, eraseOldContacts, sweep } from './db/people.ts'
 import { projectById, projectIds, projectOrigin } from './db/projects.ts'
+import { doorPath } from './doors.ts'
 import { ApiError, logError, ServiceError } from './errors.ts'
 import { eventIdOf } from './google/calendar.ts'
 import { calendarOf } from './google/session.ts'
@@ -124,7 +125,13 @@ async function runJob(
     const known = await readBooking(s, booking, origin)
     if (!known) return
     const { details, appointment } = known
-    const message = text.canceled(details.name, appointment, `${origin}/`)
+    const by = booking.canceled_by === 'client' ? 'client' : 'host'
+    const message = text.canceled(
+      details.name,
+      appointment,
+      `${origin}${await doorPath(s.vault, booking)}`,
+      by,
+    )
     return sendMail(s, settings, details.email, message, job.id)
   }
 
@@ -139,9 +146,14 @@ async function runJob(
   const known = await readBooking(s, booking, origin)
   if (!known) return
   const { details, appointment } = known
-  const write =
-    job.kind === 'reminder' ? text.reminder : job.kind === 'mail_moved' ? text.moved : text.booked
-  return sendMail(s, settings, details.email, write(details.name, appointment), job.id)
+  const { name } = details
+  const message =
+    job.kind === 'reminder'
+      ? text.reminder(name, appointment)
+      : job.kind === 'mail_moved'
+        ? text.moved(name, appointment, booking.moved_by === 'client' ? 'client' : 'host')
+        : text.booked(name, appointment)
+  return sendMail(s, settings, details.email, message, job.id)
 }
 
 export function appointmentOf(booking: Booking, timeZone: string): Appointment {
@@ -162,12 +174,20 @@ async function readBooking(
   if (!details) return null
   const meeting = await openMeeting(s, booking)
   const token = await s.vault.link('manage-link', booking.id)
+  const { slug, changeNoticeMin } = await eventTypeById(s.db, booking.event_type_id)
+  const changeUntil = booking.starts_at - changeNoticeMin * MINUTE
   return {
     details,
     appointment: {
       ...appointmentOf(booking, booking.client_time_zone),
+      eventType: slug,
       ...(booking.status === 'confirmed'
-        ? { meetUrl: meeting?.meetUrl, manageUrl: `${origin}/cita#${token}` }
+        ? {
+            meetUrl: meeting?.meetUrl,
+            manageUrl: `${origin}/cita#${token}`,
+            // A link that can no longer change anything only frustrates whoever opens it.
+            ...(changeUntil > s.now ? { changeUntil } : {}),
+          }
         : {}),
     },
   }

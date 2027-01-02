@@ -15,35 +15,60 @@ Aplicarlo otra vez no duplica nada:
 
 ## `settings`
 
-| Campo                       | Qué es                                                                                                                             |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `brand.name`                | El nombre en la página de reserva                                                                                                  |
-| `brand.discreetName`        | El nombre en correos y calendario, donde otra persona puede leerlo. Sin la profesión                                               |
-| `brand.logo`                | Un `.svg`, `.png` o `.webp` de menos de 400 KB                                                                                     |
-| `brand.colors`              | `primary`, `onPrimary` (texto sobre el principal), `background`, `surface` (tarjetas) y `text`                                     |
-| `brand.fonts`               | Opcional. `heading` y `body`, cada una con `family` y un `file` `.woff2`                                                           |
-| `texts`                     | `welcome`, `privateWelcome` (enlace privado) y `afterBooking` (al terminar)                                                        |
-| `support`                   | `whatsapp` (solo números, con el código del país), `whatsappMessage` y `email`                                                     |
-| `emergency`                 | `text` y `phone`, para decir en cada página que la agenda no atiende emergencias                                                   |
-| `privacy.policyUrl`         | La política de privacidad, en `https`                                                                                              |
-| `privacy.consentText`       | El texto de la casilla que acepta quien reserva                                                                                    |
-| `privacy.consentVersion`    | Cámbiala cada vez que cambie el texto o la dirección de la política. Cada versión aceptada queda guardada y no se puede reescribir |
-| `privacy.minors`            | `guardian` deja que el representante legal reserve para una persona menor de edad. `not_accepted` quita esa opción                 |
-| `privacy.retentionMonths`   | Meses después de la última cita en que se borran los datos de contacto                                                             |
-| `mail.from`, `mail.replyTo` | Quién envía y quién recibe las respuestas. `from` usa un dominio verificado en Resend                                              |
-| `mail.reminders`            | Minutos antes de la cita. `[1440]` es un recordatorio el día anterior                                                              |
+| Campo                       | Qué es                                                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brand.name`                | El nombre en la página de reserva                                                                                                                                |
+| `brand.discreetName`        | El nombre en correos y calendario, donde otra persona puede leerlo. Sin la profesión                                                                             |
+| `brand.logo`                | Un `.svg`, `.png`, `.jpg` o `.webp` de menos de 400 KB. No sale en los correos, porque puede revelar la profesión                                                |
+| `brand.url`                 | Opcional. El sitio, en `https`: el nombre de cada página lleva allá                                                                                              |
+| `brand.colors`              | `primary`, `onPrimary` (texto sobre el principal), `background`, `surface` (tarjetas), `text`                                                                    |
+| `brand.fonts`               | Opcional. `heading` y `body`, cada una con `family` y un `file` `.woff2`                                                                                         |
+| `texts`                     | `welcome`, `privateWelcome` (enlace privado), `afterBooking` (al terminar) y `returning` (la pregunta sobre el botón de Google, para quien vuelve)               |
+| `support`                   | `whatsapp` (solo números, con el código del país), `whatsappMessage`, `whatsappLabel` (lo que dice el enlace) y `email`                                          |
+| `whatNext`                  | Opcional. Lo que sigue después de reservar, por el `slug` de cada tipo de cita: `intro`, `title` y de uno a cinco `steps`. Sale al terminar y en la confirmación |
+| `emergency`                 | `text` y `phones` (hasta tres, cada uno con `label` y `number`, que salen como botones), para decir en cada página que la agenda no atiende emergencias          |
+| `privacy.policyUrl`         | La política de privacidad, en `https`                                                                                                                            |
+| `privacy.consentText`       | El texto de la casilla que acepta quien reserva                                                                                                                  |
+| `privacy.consentVersion`    | Cámbiala cada vez que cambie el texto o la dirección de la política. Cada versión aceptada queda guardada y no se puede reescribir                               |
+| `privacy.minors`            | `guardian` deja que el representante legal reserve para una persona menor de edad. `not_accepted` quita esa opción                                               |
+| `privacy.retentionMonths`   | Meses después de la última cita en que se borran los datos de contacto                                                                                           |
+| `mail.from`, `mail.replyTo` | Quién envía y quién recibe las respuestas. `from` usa un dominio verificado en Resend                                                                            |
+| `mail.reminders`            | Minutos antes de la cita, hasta tres. Deja uno más largo que `changeNoticeMin`: después de ese plazo el correo ya no puede ofrecer el cambio                     |
+| `mail.texts`                | Opcional. Las palabras de cada correo. Mira [abajo](#los-correos)                                                                                                |
+| `mail.signature`            | Opcional. `farewell` y `name`                                                                                                                                    |
+| `mail.footer`               | Opcional. La última línea de lo que recibe quien reserva                                                                                                         |
+
+### Los correos
+
+Cada correo trae la fecha, los botones y los plazos. En `mail.texts` puedes cambiar su `subject`, su `title` y su `intro`, con `{nombre}` (el primer nombre), `{quien}` (el nombre discreto), `{fecha}` y `{hora}`:
+
+```json
+"texts": { "movedByHost": { "title": "{nombre}, tuve que mover nuestra cita" } }
+```
+
+| Correo                       | Cuándo sale                                  |
+| ---------------------------- | -------------------------------------------- |
+| `booked`                     | Al reservar                                  |
+| `reminder`                   | Un recordatorio, si todavía se puede cambiar |
+| `lastReminder`               | Un recordatorio, cuando ya pasó ese plazo    |
+| `moved`, `movedByHost`       | Al mover la cita, según quién la movió       |
+| `canceled`, `canceledByHost` | Al cancelarla, según quién la canceló        |
+| `limit`                      | Al reservar otra vez con el máximo de citas  |
+| `code`                       | Al pedir un código para entrar               |
+
+Quien reserva puede escribir cualquier cosa en su nombre, y el correo le llega a otra persona. Por eso `{nombre}` solo sale si parece un nombre. Cuando no sale, su coma tampoco.
 
 ## `hostname` y `forbiddenWords`
 
 `hostname` solo hace falta cuando un mismo Worker atiende varias agendas: es la dirección de esta, como `agenda.midominio.com`. Con una sola, déjalo fuera: la dirección va en `PUBLIC_ORIGIN`, que cambia en cada ambiente.
 
-`forbiddenWords` son palabras que el nombre discreto no puede llevar, como la profesión: la revisión falla si aparecen.
+`forbiddenWords` son palabras que ningún correo puede llevar, como la profesión: la revisión falla si aparecen en el nombre discreto, en los textos de los correos, en la firma o en `whatNext`.
 
 ## `initial`
 
 - `host`: nombre, correo (recibe los avisos), zona horaria y horario semanal, donde `1` es lunes.
 - `host.googleAccounts`: las cuentas de Google que abren el panel, hasta 10. Si no lo escribes, es la de `host.email`. Tienen que ser de Gmail o de Google Workspace, porque de las demás Google no confirma el correo. Al quitar una cuenta y aplicar el archivo, su sesión se cierra.
-- `eventTypes`: cada tipo de cita. `visibility` dice si se ofrece en la página pública, en el enlace privado o en las dos.
+- `eventTypes`: cada tipo de cita. `visibility` dice si se ofrece en la página pública, en el enlace privado o en las dos. El primero de la lista sale elegido, con sus horas a la vista.
 - `maxFutureBookings`: cuántas citas próximas puede tener una persona por cada entrada.
 
 | Regla                                                 | Si no la escribes |

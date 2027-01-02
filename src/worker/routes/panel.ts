@@ -19,6 +19,7 @@ import { bookingById, bookingsOfHost, cancel, move, type Booking } from '../db/b
 import { countFailedJobs, retryFailedJobs } from '../db/jobs.ts'
 import { eraseContact } from '../db/people.ts'
 import { rotatePrivateLink, saveLimits, type Project } from '../db/projects.ts'
+import { privateLinkId } from '../doors.ts'
 import { ApiError, logError } from '../errors.ts'
 import { revoke } from '../google/auth.ts'
 import { calendarOf, googleConfigured } from '../google/session.ts'
@@ -26,7 +27,6 @@ import {
   closeHostSession,
   hostOnly,
   origin,
-  privateLinkId,
   readBody,
   runQueued,
   type App,

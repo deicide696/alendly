@@ -8,6 +8,8 @@ import type { BrandFile } from './apply.ts'
 const MIMES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
 }
@@ -34,7 +36,7 @@ export function loadConfig(path: string): { config: Config; files: BrandFile[] }
   const files: BrandFile[] = []
   const take = (file: string): string => {
     const mime = MIMES[extname(file).toLowerCase()]
-    if (!mime) throw new ConfigError(`${file}: solo se admiten .svg, .png, .webp y .woff2`)
+    if (!mime) throw new ConfigError(`${file}: solo se admiten .svg, .png, .jpg, .webp y .woff2`)
     let body: Buffer
     try {
       body = readFileSync(resolve(dirname(path), file))

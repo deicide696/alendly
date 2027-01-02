@@ -41,6 +41,33 @@ const FontSchema = z.strictObject({
   file: z.string().optional(),
 })
 
+/** What an e-mail can say of the appointment: {nombre} is the first name of whoever booked. */
+export const MAIL_WORDS = ['nombre', 'quien', 'fecha', 'hora'] as const
+const mailText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine(
+      (text) =>
+        [...text.matchAll(/\{([^}]*)\}/g)].every(([, word]) => MAIL_WORDS.includes(word as 'hora')),
+      `entre llaves solo van ${MAIL_WORDS.map((word) => `{${word}}`).join(', ')}`,
+    )
+
+/** The e-mails whose words a project may change. Their dates, buttons and links stay. */
+export const MAIL_KINDS = [
+  'booked',
+  'reminder',
+  /** A reminder that arrives when it is too late to change the appointment online. */
+  'lastReminder',
+  'moved',
+  'movedByHost',
+  'canceled',
+  'canceledByHost',
+  'limit',
+  'code',
+] as const
+export type MailKind = (typeof MAIL_KINDS)[number]
+
 /** What the browser and the e-mails need of a project. It never holds anything secret. */
 export const ProjectSettingsSchema = z.strictObject({
   brand: z.strictObject({
@@ -53,6 +80,8 @@ export const ProjectSettingsSchema = z.strictObject({
     discreetName: z.string().min(1).max(80),
     /** An .svg, .png or .webp beside the configuration file. */
     logo: z.string().optional(),
+    /** Where the site is. The name on every page leads there. */
+    url: httpsUrl.optional(),
     colors: z.strictObject({
       primary: color,
       onPrimary: color,
@@ -70,6 +99,8 @@ export const ProjectSettingsSchema = z.strictObject({
     privateWelcome: z.string().max(300).default(''),
     /** Shown once the booking is made. */
     afterBooking: z.string().max(600).default(''),
+    /** Beside the button to sign in, in the word this client uses for whoever comes back. */
+    returning: z.string().min(1).max(60).default('¿Ya has reservado antes?'),
   }),
   support: z
     .strictObject({
@@ -79,14 +110,36 @@ export const ProjectSettingsSchema = z.strictObject({
         .regex(/^\d{8,15}$/)
         .optional(),
       whatsappMessage: z.string().max(200).default(''),
+      /** How the link says it. Somebody who works alone may want "Escríbeme por WhatsApp". */
+      whatsappLabel: z.string().min(1).max(60).default('Escríbenos por WhatsApp'),
       email: z.email().optional(),
     })
-    .default({ whatsappMessage: '' }),
+    .default({ whatsappMessage: '', whatsappLabel: 'Escríbenos por WhatsApp' }),
+  /**
+   * What comes after booking, by the slug of each kind of appointment. It is said on the last page
+   * and in the confirmation, so it never names the kind.
+   */
+  whatNext: z
+    .record(
+      slug,
+      z.strictObject({
+        intro: mailText(300).default(''),
+        title: z.string().min(1).max(80),
+        steps: z.array(z.string().min(1).max(200)).min(1).max(5),
+      }),
+    )
+    .default({}),
   /** Said on every booking page: an agenda does not attend emergencies. */
   emergency: z
     .strictObject({
       text: z.string().min(1).max(300),
-      phone: z.string().max(30).optional(),
+      /** Where to call, each with its own button. */
+      phones: z
+        .array(
+          z.strictObject({ label: z.string().min(1).max(40), number: z.string().min(2).max(30) }),
+        )
+        .max(3)
+        .default([]),
     })
     .optional(),
   privacy: z.strictObject({
@@ -105,6 +158,22 @@ export const ProjectSettingsSchema = z.strictObject({
     replyTo: z.email().optional(),
     /** Minutes before the appointment. */
     reminders: z.array(minutes(30, 20160)).max(3).default([1440]),
+    texts: z
+      .partialRecord(
+        z.enum(MAIL_KINDS),
+        z.strictObject({
+          subject: mailText(120).optional(),
+          title: mailText(120).optional(),
+          intro: mailText(400).optional(),
+        }),
+      )
+      .default({}),
+    /** Closes what the client receives, above the name. */
+    signature: z
+      .strictObject({ farewell: z.string().max(60).default(''), name: z.string().min(1).max(80) })
+      .optional(),
+    /** The last line of what the client receives. */
+    footer: z.string().max(200).default(''),
   }),
 })
 export type ProjectSettings = z.infer<typeof ProjectSettingsSchema>
@@ -185,14 +254,44 @@ export const ConfigSchema = z
         message: 'cada tipo de cita necesita un slug distinto',
       })
     }
-    const discreet = plain(config.settings.brand.discreetName)
-    for (const word of config.forbiddenWords) {
-      if (discreet.includes(plain(word))) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['settings', 'brand', 'discreetName'],
-          message: `lleva «${word}», que está en forbiddenWords`,
-        })
+    const { brand, mail, support, whatNext } = config.settings
+    for (const slug of Object.keys(whatNext)) {
+      if (slugs.includes(slug)) continue
+      ctx.addIssue({
+        code: 'custom',
+        path: ['settings', 'whatNext', slug],
+        message: 'no hay un tipo de cita con ese slug',
+      })
+    }
+    // Everything that reaches a mailbox, with where it is.
+    const written: [path: string[], text: string][] = [
+      [['brand', 'discreetName'], brand.discreetName],
+      [['support', 'whatsappLabel'], support.whatsappLabel],
+      [['mail', 'footer'], mail.footer],
+      [['mail', 'signature'], `${mail.signature?.farewell ?? ''} ${mail.signature?.name ?? ''}`],
+      ...Object.entries(mail.texts).map(([kind, text]): [string[], string] => [
+        ['mail', 'texts', kind],
+        Object.values(text).join(' '),
+      ]),
+      ...Object.entries(whatNext).map(([slug, { intro, title, steps }]): [string[], string] => [
+        ['whatNext', slug],
+        [intro, title, ...steps].join(' '),
+      ]),
+    ]
+    for (const [path, text] of written) {
+      const lists = [
+        ['que está en forbiddenWords', config.forbiddenWords],
+        ['que es un tipo de cita', config.initial.eventTypes.map(({ name }) => name)],
+      ] as const
+      for (const [why, words] of lists) {
+        for (const word of words) {
+          if (!plain(text).includes(plain(word))) continue
+          ctx.addIssue({
+            code: 'custom',
+            path: ['settings', ...path],
+            message: `lleva «${word}», ${why}`,
+          })
+        }
       }
     }
   })

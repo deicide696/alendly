@@ -153,6 +153,8 @@ CREATE TABLE bookings (
   status TEXT NOT NULL CHECK (status IN ('confirmed', 'canceled', 'held')),
   held_until BIGINT,
   canceled_by TEXT CHECK (canceled_by IN ('client', 'host', 'calendar')),
+  moved_by TEXT CHECK (moved_by IN ('client', 'host', 'calendar')), -- the last time
+  private_link_version INTEGER, -- of the private link it came through; NULL for the public page
   client_time_zone TEXT NOT NULL,
   details_enc TEXT,
   meeting_enc TEXT,

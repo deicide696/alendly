@@ -76,7 +76,7 @@ test('the host moves and cancels without waiting for the notice, and the client 
   })
   expect(body.days['2027-01-04']).toContain(tomorrow)
   expect((await send(`/appointments/${id}/move`, { startsAt: tomorrow })).status).toBe(200)
-  expect(w.fake.mails.at(-1)!.subject).toMatch(/cambió/)
+  expect(w.fake.mails.at(-1)!.subject).toMatch(/^Nueva hora: /)
   expect((await send(`/appointments/${id}/move`, { startsAt: friday('15:00') })).status).toBe(409)
   expect((await send(`/appointments/${id}/cancel`)).status).toBe(200)
   expect(w.fake.mails.at(-1)).toMatchObject({

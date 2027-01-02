@@ -19,19 +19,34 @@ export function EventTypes({ state, reload }: PanelProps) {
 /** In hours or days for whoever reads it, in minutes for the database. */
 const RULES: { key: keyof EventRules; label: string; per: number; min: number; max: number }[] = [
   { key: 'durationMin', label: 'Duración (minutos)', per: 1, min: 5, max: 720 },
-  { key: 'stepMin', label: 'Ofrecer una hora cada (minutos)', per: 1, min: 5, max: 720 },
+  { key: 'stepMin', label: 'Mostrar una hora cada (minutos)', per: 1, min: 5, max: 720 },
   { key: 'bufferBeforeMin', label: 'Descanso antes (minutos)', per: 1, min: 0, max: 240 },
   { key: 'bufferAfterMin', label: 'Descanso después (minutos)', per: 1, min: 0, max: 240 },
-  { key: 'minNoticeMin', label: 'Reservar con anticipación (horas)', per: 60, min: 0, max: 720 },
   {
-    key: 'changeNoticeMin',
-    label: 'Mover o cancelar con anticipación (horas)',
+    key: 'minNoticeMin',
+    label: 'Anticipación mínima para reservar (horas)',
     per: 60,
     min: 0,
     max: 720,
   },
-  { key: 'maxDaysAhead', label: 'Ofrecer hasta (días)', per: 1, min: 1, max: 365 },
+  {
+    key: 'changeNoticeMin',
+    label: 'Anticipación mínima para mover o cancelar (horas)',
+    per: 60,
+    min: 0,
+    max: 720,
+  },
+  {
+    key: 'maxDaysAhead',
+    label: 'Se puede reservar hasta (días después)',
+    per: 1,
+    min: 1,
+    max: 365,
+  },
 ]
+
+/** The one that changes most often: the others wait folded. */
+const REST = RULES.find(({ key }) => key === 'bufferAfterMin')!
 
 function EventType({ type, reload }: { type: PanelEventType; reload: () => void }) {
   const [active, setActive] = useState(type.active)
@@ -57,6 +72,19 @@ function EventType({ type, reload }: { type: PanelEventType; reload: () => void 
       reload()
     })
 
+  const rule = ({ key, label, min, max }: (typeof RULES)[number]) => (
+    <Field
+      key={key}
+      label={label}
+      type="number"
+      min={min}
+      max={max}
+      value={rules[key]}
+      onValue={(value) => setRules({ ...rules, [key]: value })}
+      required
+    />
+  )
+
   return (
     <details class="card">
       <summary>
@@ -81,25 +109,18 @@ function EventType({ type, reload }: { type: PanelEventType; reload: () => void 
           Se puede reservar
         </Check>
         <div class="grid">
-          {RULES.map(({ key, label, min, max }) => (
-            <Field
-              key={key}
-              label={label}
-              type="number"
-              min={min}
-              max={max}
-              value={rules[key]}
-              onValue={(value) => setRules({ ...rules, [key]: value })}
-              required
-            />
-          ))}
           <Field
-            label="Precio (vacío para no mostrarlo)"
+            label="Precio (vacío, no se muestra)"
             value={price}
             onValue={setPrice}
             maxLength={40}
           />
+          {rule(REST)}
         </div>
+        <details class="more">
+          <summary>Más reglas</summary>
+          <div class="grid">{RULES.filter((one) => one !== REST).map(rule)}</div>
+        </details>
         {error && <Notice kind="error">{error.text}</Notice>}
         {saved && <Notice kind="success">Guardado. Las citas ya reservadas no cambian.</Notice>}
         <Button kind="primary" type="submit" busy={busy}>

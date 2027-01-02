@@ -167,6 +167,7 @@ publicRoutes.post('/bookings', async (c) => {
     },
     detailsEnc: await s.vault.seal('booking', `details:${id}`, details),
     clientTimeZone: body.timeZone,
+    privateLinkVersion: door === 'private' ? project.privateLinkVersion : null,
     idempotencyKey: body.idempotencyKey,
     consent:
       body.consentVersion !== undefined

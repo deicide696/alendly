@@ -59,9 +59,7 @@ describe('a client with Google', () => {
       visit({ person, consentVersion: '2026-12' }),
     )
     expect(booked.body.outcome).toBe('booked')
-    expect(w.fake.mails.some((m) => m.to === EMAIL && m.subject.startsWith('Tu cita con'))).toBe(
-      true,
-    )
+    expect(w.fake.mails.some((m) => m.to === EMAIL && m.subject.startsWith('Tu cita: '))).toBe(true)
     expect(await me(headers)).toMatchObject({
       person: { name: 'Marta Prueba', phoneHint: '••• 0001' },
       needsConsent: false,
@@ -104,9 +102,16 @@ describe('the trip to Google', () => {
     const asked = new URL(body.url).searchParams
     expect(asked.get('scope')).toBe('openid email profile')
     expect(asked.get('redirect_uri')).toBe('https://agenda.example.com/entrar')
-    expect(asked.get('prompt')).toBe('select_account')
     expect(asked.get('code_challenge_method')).toBe('S256')
     expect(asked.has('access_type')).toBe(false)
+  })
+
+  test('asks for the account only to whoever just left, and always for the panel', async () => {
+    const prompt = async (body: object) =>
+      new URL((await w.api('/api/google/sign-in', body)).body.url).searchParams.get('prompt')
+    expect(await prompt({ for: 'client' })).toBeNull()
+    expect(await prompt({ for: 'client', choose: true })).toBe('select_account')
+    expect(await prompt({ for: 'host' })).toBe('select_account')
   })
 
   test('ends in the browser that began it, once and within ten minutes', async () => {

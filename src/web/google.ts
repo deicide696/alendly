@@ -6,6 +6,7 @@ type Who = 'client' | 'host'
 
 const TRIP = 'alendly.trip'
 const PERSON = 'alendly.google'
+const CHOOSE = 'alendly.choose'
 
 /** Instagram, Facebook and the like open links in a browser of their own, where Google refuses. */
 export const inAppBrowser =
@@ -16,7 +17,8 @@ export const inAppBrowser =
 
 /** Leaves for Google. This tab keeps where it was, because the "#" of a link never travels. */
 export async function leaveForGoogle(who: Who): Promise<void> {
-  const { url } = await call<{ url: string }>('/google/sign-in', { for: who })
+  const choose = sessionStorage.getItem(CHOOSE) !== null
+  const { url } = await call<{ url: string }>('/google/sign-in', { for: who, choose })
   sessionStorage.removeItem(PERSON)
   if (location.pathname !== '/entrar') {
     const back = `${location.pathname}${location.search}${location.hash}`
@@ -35,8 +37,17 @@ export async function finishSignIn(answer: { state: string; code: string }): Pro
   const { me, person } = await call<GoogleAnswer>('/google/sign-in/finish', answer, {
     wait: LONG_WAIT,
   })
-  if (me) project.me = me
+  sessionStorage.removeItem(CHOOSE)
+  if (me) {
+    project.me = me
+    project.eventTypes = null
+  }
   if (person) sessionStorage.setItem(PERSON, JSON.stringify(person))
+}
+
+/** After leaving, Google must not bring the same account back without asking. */
+export function chooseNextTime(): void {
+  sessionStorage.setItem(CHOOSE, '1')
 }
 
 /** Somebody whose address Google does not vouch for. It only saves them the typing. */
