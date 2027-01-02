@@ -55,6 +55,8 @@ export class FakeServices {
   /** Answer this status to every call of a service, to see what happens. */
   failing: { google?: number | undefined; mail?: number | undefined } = {}
   grantedScopes = SCOPES
+  /** The code of whoever the panel is of. */
+  host = 'laura'
   /** Who can sign in, by the code that Google sends them back with. */
   readonly accounts: Record<string, Account> = {
     laura: {
@@ -93,6 +95,13 @@ export class FakeServices {
   }
   meetIsLate = false
 
+  /** Gives an account to whoever opens the panel, unless somebody here already has it. */
+  addHost({ name, email }: { name: string; email: string }): void {
+    const known = Object.entries(this.accounts).find(([, account]) => account.email === email)
+    this.host = known?.[0] ?? 'host'
+    this.accounts[this.host] ??= { email, email_verified: true, name, hd: email.split('@')[1]! }
+  }
+
   readonly fetch = async (input: string, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(input)
     const path = url.pathname
@@ -103,7 +112,7 @@ export class FakeServices {
     if (path.endsWith('/calendarList')) {
       return json({
         items: [
-          { id: 'profesional@example.com', summary: 'Personal', primary: true },
+          { id: this.accounts[this.host]!.email, summary: 'Personal', primary: true },
           { id: 'familia@group.calendar.google.com', summary: 'Familia' },
         ],
       })
@@ -171,7 +180,7 @@ export class FakeServices {
 
   /** One at a time, as Google may answer less than it was asked for. */
   #list(calendar: string, query: URLSearchParams): Response {
-    const main = ['primary', 'profesional@example.com'].includes(calendar)
+    const main = ['primary', this.accounts[this.host]!.email].includes(calendar)
     const listed = this.listed[main ? 'primary' : calendar]
     if (listed === null) return json({ error: 'forbidden' }, 403)
     const when = (time: FakeItem['start']) => time.dateTime ?? `${time.date}T05:00:00.000Z`

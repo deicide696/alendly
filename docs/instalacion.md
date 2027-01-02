@@ -17,10 +17,13 @@ En la carpeta donde vivirá la agenda, que puede ser una dentro del repositorio 
 
 ```sh
 mkdir agenda && cd agenda
-npm install https://github.com/deicide696/alendly/releases/download/v0.1.0-rc.1/alendly-0.1.0-rc.1.tgz
+npm init -y
+npm install https://github.com/deicide696/alendly/releases/download/v0.1.0-rc.2/alendly-0.1.0-rc.2.tgz
 npx alendly init
 npx alendly dev
 ```
+
+`npm init -y` va primero aunque tu sitio ya tenga un `package.json`: sin él, npm instalaría en la carpeta de arriba. Si `npm audit` muestra avisos de `ws`, vienen de Wrangler, la herramienta de Cloudflare, y solo están en el computador que publica: no llegan a la agenda.
 
 `init` deja los archivos de una agenda de ejemplo, y no toca los que ya existan:
 
@@ -28,11 +31,11 @@ npx alendly dev
 | ------------------------------ | -------------------------------------------------------------------------------------------- |
 | `alendly.json`, `logo.svg`     | La agenda: marca, textos, tipos de cita y privacidad. Mira [Configuración](configuracion.md) |
 | `deploy.json`                  | Dónde se publica. No lleva ninguna llave                                                     |
-| `.github/workflows/agenda.yml` | La publica desde GitHub cada vez que cambias sus archivos en `main`                          |
+| `.github/workflows/agenda.yml` | La revisa en cada pull request y la publica cuando cambian sus archivos en `main`            |
 | `.github/workflows/copia.yml`  | Guarda una [copia](#copias) de la base cada día                                              |
 | `.gitignore`                   | Lo que no va al repositorio                                                                  |
 
-`dev` la abre en http://localhost:8787, sin ninguna cuenta: la base de datos corre en tu computador, y Google y el correo son simulados. Cambia `alendly.json` y vuelve a correrlo hasta que la agenda sea la tuya.
+`dev` la abre en http://localhost:8787, sin ninguna cuenta: la base de datos corre en tu computador, y Google y el correo son simulados. En el Google de prueba está la cuenta que abre tu panel. Cambia `alendly.json` y vuelve a correrlo hasta que la agenda sea la tuya.
 
 Guarda la carpeta en un repositorio privado, con `package-lock.json`.
 

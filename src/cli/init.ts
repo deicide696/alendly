@@ -10,8 +10,10 @@ export function init(): void {
   const folder = relative(repository, here).split(sep).join('/')
   const template = join(HOME, 'template')
 
-  put(join(HOME, 'config/ejemplo/alendly.json'), 'alendly.json')
-  put(join(HOME, 'config/ejemplo/logo.svg'), 'logo.svg')
+  // The logo is the one that the example names.
+  if (put(join(HOME, 'config/ejemplo/alendly.json'), 'alendly.json')) {
+    put(join(HOME, 'config/ejemplo/logo.svg'), 'logo.svg')
+  }
   put(join(template, 'deploy.json'), 'deploy.json')
   // npm leaves a .gitignore out of a package, so there it has no dot.
   put(join(template, 'gitignore'), '.gitignore')
@@ -29,13 +31,17 @@ Sigue con:
 Los pasos, uno por uno: https://github.com/deicide696/alendly/blob/main/docs/instalacion.md`)
 }
 
-function put(from: string, to: string, isText = false): void {
+function put(from: string, to: string, isText = false): boolean {
   const shown = relative(process.cwd(), resolve(to))
-  if (existsSync(to)) return say(`- ${shown} ya estaba: se queda como está.`)
+  if (existsSync(to)) {
+    say(`- ${shown} ya estaba: se queda como está.`)
+    return false
+  }
   mkdirSync(dirname(resolve(to)), { recursive: true })
   if (isText) writeFileSync(to, from)
   else copyFileSync(from, to)
   done(shown)
+  return true
 }
 
 /** GitHub only reads the workflows at the top of a repository. */

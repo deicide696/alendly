@@ -5,7 +5,7 @@ Agenda de citas de código abierto para profesionales que atienden por videollam
 Corre en un Worker de Cloudflare con una base de datos de Supabase. Para un consultorio alcanza el plan gratuito de los dos, y pasar al Pro de Supabase no cambia nada del código.
 
 ```sh
-npm install https://github.com/deicide696/alendly/releases/download/v0.1.0-rc.1/alendly-0.1.0-rc.1.tgz
+npm install https://github.com/deicide696/alendly/releases/download/v0.1.0-rc.2/alendly-0.1.0-rc.2.tgz
 npx alendly init     # los archivos de una agenda de ejemplo
 npx alendly dev      # abierta en tu computador, sin ninguna cuenta
 npx alendly deploy   # publicada en tu dirección
