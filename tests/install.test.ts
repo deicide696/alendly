@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,8 +22,10 @@ const DEPLOY = {
   address: 'agenda.example.com',
   googleClientId: '1-prueba.apps.googleusercontent.com',
 }
-const POOLER =
-  'postgresql://postgres.abcdefghijklmnopqrst:una%40clave@aws-1-us-east-2.pooler.supabase.com:5432/postgres'
+/** As Supabase writes the one of Session pooler. */
+const pooler = (password: string, port = 5432) =>
+  `postgresql://postgres.abcdefghijklmnopqrst:${password}@aws-1-us-east-2.pooler.supabase.com:${port}/postgres`
+const POOLER = pooler(encodeURIComponent(`@${randomUUID()}`))
 
 test.each(['README.md', 'docs/instalacion.md'])('%s installs this version', (path) => {
   const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
@@ -91,9 +94,9 @@ describe('the keys', () => {
   })
 
   test.each([
-    ['DATABASE_URL', POOLER.replace('una%40clave', '[YOUR-PASSWORD]'), 'cambia [YOUR-PASSWORD]'],
+    ['DATABASE_URL', pooler('[YOUR-PASSWORD]'), 'cambia [YOUR-PASSWORD]'],
     ['DATABASE_URL', 'https://abcdefghijklmnopqrst.supabase.co', 'no es una cadena de conexión'],
-    ['DATABASE_URL', POOLER.replace(':5432', ':6543'), 'Session pooler'],
+    ['DATABASE_URL', pooler(randomUUID(), 6543), 'Session pooler'],
     ['ALENDLY_SECRET', 'corta', '40 caracteres'],
   ] as const)('explains a wrong %s', (name, value, reason) => {
     vi.stubEnv(name, value)
@@ -156,14 +159,15 @@ describe('the secret and the database', () => {
   test('Postgres takes the password without having seen it', async () => {
     const { db, workerUrl } = await openDatabase()
     await db.unsafe(`DROP ROLE IF EXISTS alendly_prueba`)
-    await db.unsafe(`CREATE ROLE alendly_prueba LOGIN PASSWORD '${scramVerifier('la-clave')}'`)
+    const password = randomUUID()
+    await db.unsafe(`CREATE ROLE alendly_prueba LOGIN PASSWORD '${scramVerifier(password)}'`)
     const url = new URL(workerUrl)
     url.username = 'alendly_prueba'
-    url.password = 'la-clave'
+    url.password = password
     const right = connect(url.href)
     expect(await right`SELECT current_user AS who`).toEqual([{ who: 'alendly_prueba' }])
     await right.end()
-    url.password = 'otra'
+    url.password = randomUUID()
     const wrong = connect(url.href)
     await expect(wrong`SELECT 1`).rejects.toThrow('password authentication failed')
     await wrong.end()
