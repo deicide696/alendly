@@ -94,6 +94,8 @@ export const ProjectSettingsSchema = z.strictObject({
       .default({}),
   }),
   locale: z.string().default('es-CO'),
+  /** Clients sign in and book with Google and in no other way: no code by e-mail, no typed data. */
+  googleOnly: z.boolean().default(false),
   texts: z.strictObject({
     welcome: z.string().max(300).default(''),
     privateWelcome: z.string().max(300).default(''),
