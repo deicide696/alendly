@@ -1,0 +1,101 @@
+{
+  "slug": "ejemplo",
+  "settings": {
+    "brand": {
+      "name": "Laura Ejemplo, asesora",
+      "discreetName": "Laura Ejemplo",
+      "logo": "logo.svg",
+      "colors": {
+        "primary": "#1f4d3f",
+        "onPrimary": "#ffffff",
+        "background": "#f4f2ec",
+        "surface": "#ffffff",
+        "text": "#1d2421"
+      },
+      "fonts": { "heading": { "family": "Georgia" } }
+    },
+    "locale": "es-CO",
+    "texts": {
+      "welcome": "Elige el día y la hora que mejor te queden. La cita es por videollamada.",
+      "privateWelcome": "Confirma tu correo y no tendrás que escribir tus datos otra vez.",
+      "afterBooking": "Busca un lugar tranquilo y conéctate cinco minutos antes."
+    },
+    "support": {
+      "whatsapp": "573000000000",
+      "whatsappMessage": "Hola, tengo una duda sobre mi cita."
+    },
+    "emergency": {
+      "text": "Esta agenda no atiende emergencias. Si estás en peligro, llama a la línea de tu ciudad.",
+      "phone": "123"
+    },
+    "privacy": {
+      "policyUrl": "https://example.com/privacidad",
+      "consentVersion": "2026-12",
+      "consentText": "Autorizo a Laura Ejemplo a usar mi nombre, correo y celular para agendar mi cita y escribirme sobre ella, como explica su política de privacidad.",
+      "minors": "guardian",
+      "retentionMonths": 12
+    },
+    "mail": {
+      "from": "agenda@example.com",
+      "reminders": [1440]
+    }
+  },
+  "forbiddenWords": ["asesor"],
+  "initial": {
+    "host": {
+      "slug": "laura",
+      "name": "Laura Ejemplo",
+      "email": "profesional@example.com",
+      "timeZone": "America/Bogota",
+      "calendar": "google",
+      "weekly": {
+        "1": [
+          { "start": "08:00", "end": "12:00" },
+          { "start": "14:00", "end": "18:00" }
+        ],
+        "2": [
+          { "start": "08:00", "end": "12:00" },
+          { "start": "14:00", "end": "18:00" }
+        ],
+        "3": [
+          { "start": "08:00", "end": "12:00" },
+          { "start": "14:00", "end": "18:00" }
+        ],
+        "4": [
+          { "start": "08:00", "end": "12:00" },
+          { "start": "14:00", "end": "18:00" }
+        ],
+        "5": [{ "start": "08:00", "end": "13:00" }]
+      }
+    },
+    "maxFutureBookings": { "public": 1, "private": 4 },
+    "eventTypes": [
+      {
+        "slug": "primera-cita",
+        "name": "Primera cita",
+        "description": "Para conocernos y entender qué necesitas.",
+        "visibility": ["public"],
+        "durationMin": 50,
+        "stepMin": 30,
+        "bufferAfterMin": 15
+      },
+      {
+        "slug": "seguimiento",
+        "name": "Cita de seguimiento",
+        "visibility": ["private"],
+        "durationMin": 50,
+        "stepMin": 30,
+        "bufferAfterMin": 15
+      },
+      {
+        "slug": "cita-para-dos",
+        "name": "Cita para dos",
+        "description": "Puedes invitar a otra persona.",
+        "allowCompanion": true,
+        "durationMin": 80,
+        "stepMin": 30,
+        "bufferAfterMin": 15
+      }
+    ]
+  }
+}

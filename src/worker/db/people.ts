@@ -1,0 +1,174 @@
+import { DateTime } from 'luxon'
+import { oneAtATime, type Database, type Transaction } from './client.ts'
+
+export interface Contact {
+  id: string
+  data_enc: string
+}
+
+export async function contactByFingerprint(
+  db: Database,
+  projectId: string,
+  emailFp: string,
+): Promise<Contact | null> {
+  const [contact] = await db<Contact[]>`
+    SELECT id, data_enc FROM alendly.contacts
+     WHERE project_id = ${projectId} AND email_fp = ${emailFp}`
+  return contact ?? null
+}
+
+export async function contactById(db: Database, id: string): Promise<Contact | null> {
+  const [contact] = await db<Contact[]>`
+    SELECT id, data_enc FROM alendly.contacts WHERE id = ${id}`
+  return contact ?? null
+}
+
+export async function hasConsent(
+  db: Database,
+  contactId: string,
+  version: string,
+): Promise<boolean> {
+  const rows = await db`
+    SELECT 1 FROM alendly.consents
+     WHERE contact_id = ${contactId} AND version = ${version} LIMIT 1`
+  return rows.length > 0
+}
+
+/**
+ * Erases what tells who somebody is: the contact and the encrypted part of their bookings. Dates
+ * and authorizations stay, without a person. Refuses while an appointment is still ahead.
+ */
+export async function eraseContact(
+  db: Database,
+  projectId: string,
+  contactId: string,
+  now: number,
+): Promise<boolean> {
+  return db.begin(async (tx) => {
+    await oneAtATime(tx, projectId)
+    const idle = await tx<{ id: string }[]>`
+      SELECT id FROM alendly.contacts
+       WHERE id = ${contactId} AND project_id = ${projectId} AND NOT EXISTS (
+         SELECT 1 FROM alendly.bookings
+          WHERE contact_id = ${contactId} AND status = 'confirmed' AND ends_at > ${now})`
+    await erase(tx, idle)
+    return idle.length > 0
+  })
+}
+
+/** Erases everybody whose last appointment is older than the project keeps, up to 200 at a time. */
+export async function eraseOldContacts(
+  db: Database,
+  project: { id: string; retentionMonths: number },
+  now: number,
+): Promise<number> {
+  const limit = DateTime.fromMillis(now, { zone: 'utc' })
+    .minus({ months: project.retentionMonths })
+    .toMillis()
+  return db.begin(async (tx) => {
+    await oneAtATime(tx, project.id)
+    const old = await tx<{ id: string }[]>`
+      SELECT c.id FROM alendly.contacts c
+       WHERE c.project_id = ${project.id} AND c.created_at < ${limit} AND NOT EXISTS (
+         SELECT 1 FROM alendly.bookings b WHERE b.contact_id = c.id AND b.ends_at >= ${limit})
+       ORDER BY c.id LIMIT 200`
+    await erase(tx, old)
+    return old.length
+  })
+}
+
+async function erase(tx: Transaction, contacts: { id: string }[]): Promise<void> {
+  if (contacts.length === 0) return
+  const ids = contacts.map((contact) => contact.id)
+  await tx`
+    UPDATE alendly.bookings SET details_enc = NULL, meeting_enc = NULL
+     WHERE contact_id = ANY (${ids})`
+  await tx`DELETE FROM alendly.contacts WHERE id = ANY (${ids})`
+}
+
+/** Codes, limits, held slots and finished jobs that are no longer of use. */
+export async function sweep(db: Database, now: number): Promise<void> {
+  const week = now - 7 * 86_400_000
+  await Promise.all([
+    db`DELETE FROM alendly.access_codes WHERE expires_at < ${now}`,
+    db`DELETE FROM alendly.rate_limits WHERE resets_at < ${now}`,
+    db`DELETE FROM alendly.bookings WHERE status = 'held' AND held_until < ${now}`,
+    db`DELETE FROM alendly.jobs WHERE done_at < ${week}`,
+  ])
+}
+
+export const CODE_LIFE = 10 * 60_000
+const CODE_ATTEMPTS = 5
+
+export interface AccessCode {
+  id: string
+  project_id: string
+  purpose: 'client' | 'host'
+  email_enc: string
+  expires_at: number
+}
+
+export async function createAccessCode(
+  db: Database,
+  code: {
+    id: string
+    projectId: string
+    purpose: 'client' | 'host'
+    emailFp: string
+    emailEnc: string
+    now: number
+  },
+): Promise<void> {
+  // The codes sent before still work: otherwise anybody could spoil the one of somebody else.
+  await db`
+    WITH code AS (
+      INSERT INTO alendly.access_codes
+        (id, project_id, purpose, email_fp, email_enc, expires_at, created_at)
+      VALUES (${code.id}, ${code.projectId}, ${code.purpose}, ${code.emailFp}, ${code.emailEnc},
+              ${code.now + CODE_LIFE}, ${code.now})
+      RETURNING id, project_id, created_at)
+    INSERT INTO alendly.jobs (id, project_id, kind, access_code_id, run_at)
+    SELECT gen_random_uuid(), project_id, 'mail_code', id, created_at FROM code`
+}
+
+/** Spends one of the attempts of a code and returns it, or `null` if it can no longer be used. */
+export async function tryAccessCode(
+  db: Database,
+  key: { id: string; projectId: string; purpose: 'client' | 'host'; now: number },
+): Promise<AccessCode | null> {
+  const [code] = await db<AccessCode[]>`
+    UPDATE alendly.access_codes SET attempts = attempts + 1
+     WHERE id = ${key.id} AND project_id = ${key.projectId} AND purpose = ${key.purpose}
+       AND used_at IS NULL AND expires_at > ${key.now} AND attempts < ${CODE_ATTEMPTS}
+    RETURNING *`
+  return code ?? null
+}
+
+export async function useAccessCode(db: Database, id: string, now: number): Promise<boolean> {
+  const { count } = await db`
+    UPDATE alendly.access_codes SET used_at = ${now} WHERE id = ${id} AND used_at IS NULL`
+  return count > 0
+}
+
+export async function accessCodeById(db: Database, id: string): Promise<AccessCode | null> {
+  const [code] = await db<AccessCode[]>`
+    SELECT * FROM alendly.access_codes WHERE id = ${id} AND used_at IS NULL`
+  return code ?? null
+}
+
+/** Counts a try and says whether it still fits in the window. */
+export async function withinLimit(
+  db: Database,
+  key: string,
+  limit: { max: number; windowMs: number },
+  now: number,
+): Promise<boolean> {
+  const [row] = await db<{ hits: number }[]>`
+    INSERT INTO alendly.rate_limits AS r (key, hits, resets_at)
+    VALUES (${key}, 1, ${now + limit.windowMs})
+    ON CONFLICT (key) DO UPDATE SET
+      hits = CASE WHEN r.resets_at <= ${now} THEN 1 ELSE r.hits + 1 END,
+      resets_at = CASE WHEN r.resets_at <= ${now} THEN excluded.resets_at ELSE r.resets_at END
+    RETURNING hits`
+  return row!.hits <= limit.max
+}
