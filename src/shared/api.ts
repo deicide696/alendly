@@ -12,7 +12,7 @@ export interface PublicProject {
   turnstileSiteKey: string | null
   /** Whether this installation lets people in with Google. */
   google: boolean
-  /** What the public page offers. `null` in the pages that do not offer it. */
+  /** What every public page offers, each kind with its page. `null` where nobody books. */
   eventTypes: PublicEventType[] | null
   /** Somebody who proved who they are in this browser, or whom it remembers. */
   me: MeAnswer | null
@@ -20,6 +20,8 @@ export interface PublicProject {
 
 export interface PublicEventType {
   slug: string
+  /** It is offered at /<page>. '' is the main one. */
+  page: string
   name: string
   description: string
   price: string
@@ -50,6 +52,7 @@ export interface BookingRequest {
         email?: string
       }
     | undefined
+  /** Without it, whoever already came books for the minor they said the first time. */
   minorName?: string | undefined
   companionEmail?: string | undefined
   consentVersion?: string | undefined
@@ -80,22 +83,36 @@ export interface MeAnswer {
   /** Such as "ma•••@example.com". */
   emailHint: string
   /** `null` while Alendly has no data of this person. */
-  person: { name: string; phoneHint: string } | null
+  person: {
+    name: string
+    phoneHint: string
+    /** The minor they book for. It is asked with the first appointment and not again. */
+    minorName: string | null
+  } | null
   /** What Google calls them, to begin with. */
   googleName: string | null
   /** This device knows them for longer than this visit. */
   remembered: boolean
   needsConsent: boolean
-  /** What the public page offers them: whoever already came gets what the private link opens. */
+  /** What every public page offers them: in those they came to, what the private link opens. */
   eventTypes: PublicEventType[]
-  /** Whether one more appointment fits, by the public page and by the private link. */
+  /** How they stand in each page. */
+  pages: MyPage[]
+  appointments: MyAppointment[]
+}
+
+export interface MyPage {
+  /** '' is the main one. */
+  page: string
+  /** They had an appointment of this page, or booked with its private link. */
+  came: boolean
+  /** Whether one more appointment of this page fits, without the private link and with it. */
   canBook: { public: boolean; private: boolean }
   /**
    * The next dates of the kind, weekday and hour that repeat in their last appointments. Free or
    * not: the page crosses them with the slots it reads anyway, so nobody waits for a calendar.
    */
   usual: { eventType: string; times: number[] } | null
-  appointments: MyAppointment[]
 }
 
 export interface GoogleAnswer {
@@ -130,6 +147,7 @@ export interface PanelAppointment {
 export interface PanelEventType extends EventRules {
   id: string
   slug: string
+  page: string
   name: string
   price: string
   active: boolean
@@ -151,13 +169,19 @@ export interface PanelState {
     status: 'none' | 'active' | 'broken'
     email: string | null
   }
-  privateUrl: string
-  publicUrl: string
+  links: PageLinks[]
   limits: { public: number; private: number }
   weekly: Record<number, Hours[]>
   overrides: Overrides
   eventTypes: PanelEventType[]
   failedJobs: number
+}
+
+/** The addresses of a page. Changing the private link changes the one of every page. */
+export interface PageLinks {
+  page: string
+  publicUrl: string
+  privateUrl: string
 }
 
 export interface PanelCalendars {

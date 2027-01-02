@@ -115,7 +115,7 @@ test('hours and closed days change what the page offers', async () => {
 test('the rules of a type change what the page offers', async () => {
   const state = await get('/state')
   const type = state.eventTypes.find((t: { slug: string }) => t.slug === 'primera-cita')
-  const { id, slug: _, name: __, inPublic: ___, inPrivate: ____, ...rules } = type
+  const { id, slug: _, page: _p, name: __, inPublic: ___, inPrivate: ____, ...rules } = type
   const put = (changes: object) => send(`/event-types/${id}`, { ...rules, ...changes }, 'PUT')
   expect((await put({ maxDaysAhead: 3 })).status).toBe(200)
   const january = { eventType: 'primera-cita', month: '2027-01', timeZone: 'America/Bogota' }

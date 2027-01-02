@@ -192,8 +192,18 @@ export const EventRulesSchema = z.strictObject({
 })
 export type EventRules = z.infer<typeof EventRulesSchema>
 
+/** Addresses of Alendly itself, which no page of a project may take. */
+const TAKEN = ['api', 'assets', 'brand', 'cita', 'citas', 'entrar', 'panel', 'privado']
+
 const EventTypeConfigSchema = z.strictObject({
   slug,
+  /**
+   * Another service, with a page of its own at /<page>: the main page never mentions it, and it has
+   * its own follow-ups, private link and limit of appointments.
+   */
+  page: slug
+    .refine((page) => !TAKEN.includes(page), 'esa dirección ya la usa la agenda')
+    .default(''),
   name: z.string().min(1).max(80),
   description: z.string().max(400).default(''),
   /** Free text, such as "$ 150.000". Empty hides it. */

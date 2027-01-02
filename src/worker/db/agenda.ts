@@ -6,6 +6,7 @@ import { oneAtATime, type Database } from './client.ts'
 export interface EventType extends EventRules {
   id: string
   slug: string
+  page: string
   name: string
   description: string
   price: string
@@ -18,6 +19,7 @@ export interface EventType extends EventRules {
 interface EventTypeRow {
   id: string
   slug: string
+  page: string
   name: string
   description: string
   price_label: string
@@ -38,6 +40,7 @@ function toEventType(row: EventTypeRow): EventType {
   return {
     id: row.id,
     slug: row.slug,
+    page: row.page,
     name: row.name,
     description: row.description,
     price: row.price_label,

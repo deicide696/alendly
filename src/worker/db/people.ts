@@ -11,8 +11,8 @@ export interface Contact {
 export interface KnownContact extends Contact {
   /** The Google account they began with, when Google does not run their mailbox. */
   google_fp: string | null
-  /** They had an appointment, or booked with the private link that still opens. */
-  came_before: boolean
+  /** The pages where they had an appointment, or booked with the private link that still opens. */
+  came_to: string[]
 }
 
 export async function contactByFingerprint(
@@ -22,11 +22,12 @@ export async function contactByFingerprint(
   now: number,
 ): Promise<KnownContact | null> {
   const [contact] = await db<KnownContact[]>`
-    SELECT id, data_enc, session_version, google_fp, EXISTS (
-             SELECT 1 FROM alendly.bookings b
+    SELECT id, data_enc, session_version, google_fp, ARRAY (
+             SELECT DISTINCT t.page
+               FROM alendly.bookings b JOIN alendly.event_types t ON t.id = b.event_type_id
               WHERE b.contact_id = c.id
                 AND ((b.status = 'confirmed' AND b.ends_at <= ${now})
-                     OR b.private_link_version = ${project.privateLinkVersion})) AS came_before
+                     OR b.private_link_version = ${project.privateLinkVersion})) AS came_to
       FROM alendly.contacts c
      WHERE project_id = ${project.id} AND email_fp = ${emailFp}`
   return contact ?? null
@@ -57,14 +58,17 @@ export async function forgetDevices(db: Database, contactId: string): Promise<vo
     UPDATE alendly.contacts SET session_version = session_version + 1 WHERE id = ${contactId}`
 }
 
+/** For a minor, only what was given as their guardian counts. */
 export async function hasConsent(
   db: Database,
   contactId: string,
   version: string,
+  forMinor: boolean,
 ): Promise<boolean> {
   const rows = await db`
     SELECT 1 FROM alendly.consents
-     WHERE contact_id = ${contactId} AND version = ${version} LIMIT 1`
+     WHERE contact_id = ${contactId} AND version = ${version}
+       AND (given_as = 'guardian' OR NOT ${forMinor}::boolean) LIMIT 1`
   return rows.length > 0
 }
 

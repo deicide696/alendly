@@ -7,7 +7,10 @@ const nameField = (page: Page) => page.getByRole('textbox', { name: 'Tu nombre' 
 async function privateLink(browser: Browser): Promise<string> {
   const panel = await browser.newPage({ storageState: HOST })
   await panel.goto('/panel#ajustes')
-  const link = await panel.getByRole('textbox', { name: /^Privado/ }).inputValue()
+  const link = await panel
+    .getByRole('textbox', { name: /^Privado/ })
+    .first()
+    .inputValue()
   await panel.close()
   return link
 }

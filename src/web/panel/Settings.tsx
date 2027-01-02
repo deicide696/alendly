@@ -46,8 +46,13 @@ function Links({ state, reload }: PanelProps) {
   return (
     <div class="card">
       <h2>Tus enlaces</h2>
-      <CopyLink label="Público, para quien viene por primera vez" url={state.publicUrl} />
-      <CopyLink label="Privado, para quien ya viene" url={state.privateUrl} />
+      {state.links.map(({ page, publicUrl, privateUrl }) => (
+        <div key={page}>
+          {page && <h3>/{page}</h3>}
+          <CopyLink label="Público, para quien viene por primera vez" url={publicUrl} />
+          <CopyLink label="Privado, para quien ya viene" url={privateUrl} />
+        </div>
+      ))}
       {asking ? (
         <Confirm
           text="¿Crear otro enlace privado? El de ahora deja de servir y tendrás que enviar el nuevo."

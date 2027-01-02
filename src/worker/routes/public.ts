@@ -16,10 +16,10 @@ import {
   type BookingDetails,
 } from '../db/bookings.ts'
 import { hasConsent } from '../db/people.ts'
-import { doorOf, maxFuture, offered, opens, type Door } from '../doors.ts'
+import { doorOf, maxFuture, offeredTo, opens, readPrivateLink, type Door } from '../doors.ts'
 import { ApiError } from '../errors.ts'
 import { checkTurnstile, ip, limit, readBody, runQueued, type App, type Ctx } from '../http.ts'
-import { currentVisitor } from '../visitor.ts'
+import { currentVisitor, type Visitor } from '../visitor.ts'
 import { phoneSchema } from './access.ts'
 
 const HOUR = 60 * MINUTE
@@ -37,9 +37,15 @@ export const publicRoutes = new Hono<App>()
 
 publicRoutes.post('/event-types', async (c) => {
   const body = await readBody(c, z.object({ privateToken: token.optional() }))
-  const door = await doorOf(c, await currentVisitor(c), body.privateToken)
-  const types = await listEventTypes(c.get('s').db, c.get('project').id)
-  return c.json({ eventTypes: offered(types, door).map(toPublic) })
+  const [visitor, link, all] = await Promise.all([
+    currentVisitor(c),
+    readPrivateLink(c, body.privateToken),
+    listEventTypes(c.get('s').db, c.get('project').id),
+  ])
+  const types = link ? all.filter((type) => type.page === link.page) : all
+  // The page of that link is gone.
+  if (link && types.length === 0) throw new ApiError(403, 'link_expired')
+  return c.json({ eventTypes: offeredTo(visitor, types, link).map(toPublic) })
 })
 
 publicRoutes.post('/slots', async (c) => {
@@ -63,8 +69,7 @@ publicRoutes.post('/slots', async (c) => {
     moving = await managed(c, body.manageToken)
     eventType = await eventTypeById(s.db, moving.event_type_id)
   } else {
-    const door = await doorOf(c, await currentVisitor(c), body.privateToken)
-    eventType = await findEventType(c, body.eventType, door)
+    eventType = (await findEventType(c, body, await currentVisitor(c))).eventType
   }
 
   return c.json(await slotsAhead(s, eventType, body, moving))
@@ -107,9 +112,8 @@ publicRoutes.post('/bookings', async (c) => {
 
   await limit(c, 'book', ip(c), 20, HOUR)
   if (!visitor) await checkTurnstile(c, body.turnstileToken)
-  const door = await doorOf(c, visitor, body.privateToken)
+  const { eventType, door } = await findEventType(c, body, visitor)
   if (door !== 'public' && !visitor) throw new ApiError(401, 'session_expired')
-  const eventType = await findEventType(c, body.eventType, door)
 
   const address = visitor?.email ?? typed
   // Only somebody who proved the mailbox is theirs may use, or change, what is stored.
@@ -119,9 +123,15 @@ publicRoutes.post('/bookings', async (c) => {
   const phone = body.person?.phone ?? stored?.phone
   if (!address || !personName || !phone) throw new ApiError(400, 'invalid_body')
 
-  // A guardian answers for a minor each time, not once and for all.
+  // Whether it is for a minor is asked with the first appointment: after it, it is known.
+  const asked = door === 'public' && !eventType.allowCompanion
+  const minorName =
+    body.minorName ?? (asked || eventType.allowCompanion ? undefined : stored?.minorName)
+  // Each time they say it, they say too that they are the guardian.
   const consented =
-    known && !body.minorName ? await hasConsent(s.db, known.id, privacy.consentVersion) : false
+    known && !body.minorName
+      ? await hasConsent(s.db, known.id, privacy.consentVersion, minorName !== undefined)
+      : false
   if (body.consentVersion === undefined && !consented) throw new ApiError(400, 'consent_missing')
   if (body.consentVersion !== undefined && body.consentVersion !== privacy.consentVersion) {
     throw new ApiError(409, 'consent_changed')
@@ -137,10 +147,14 @@ publicRoutes.post('/bookings', async (c) => {
 
   const id = crypto.randomUUID()
   const contactId = known?.id ?? crypto.randomUUID()
-  const contactData = { name: personName, email: address, phone }
+  const person = { name: personName, email: address, phone }
+  // Whoever never came may have said it by mistake, and answers again.
+  const answersAgain = asked && !known?.came_to.length
+  const theirMinor = body.minorName ?? (answersAgain ? undefined : stored?.minorName)
+  const contactData = { ...person, ...(theirMinor ? { minorName: theirMinor } : {}) }
   const details: BookingDetails = {
-    ...contactData,
-    ...(body.minorName ? { minorName: body.minorName } : {}),
+    ...person,
+    ...(minorName ? { minorName } : {}),
     ...(body.companionEmail && body.companionEmail !== address
       ? { companionEmail: body.companionEmail }
       : {}),
@@ -165,7 +179,7 @@ publicRoutes.post('/bookings', async (c) => {
     idempotencyKey: body.idempotencyKey,
     consent:
       body.consentVersion !== undefined
-        ? { version: body.consentVersion, givenAs: body.minorName ? 'guardian' : 'self' }
+        ? { version: body.consentVersion, givenAs: minorName ? 'guardian' : 'self' }
         : null,
     maxFuture: maxFuture(project, door),
     onLimit: visitor ? 'refuse' : 'hold',
@@ -235,11 +249,19 @@ function checkChange(booking: Booking, eventType: EventType, now: number): void 
   if (!canChange(booking, eventType, now)) throw new ApiError(409, 'too_late')
 }
 
-async function findEventType(c: Ctx, slug: string | undefined, door: Door): Promise<EventType> {
-  const types = await listEventTypes(c.get('s').db, c.get('project').id)
-  const eventType = types.find((type) => type.slug === slug && opens(type, door))
-  if (!eventType) throw new ApiError(404, 'unknown_event_type')
-  return eventType
+async function findEventType(
+  c: Ctx,
+  asked: { eventType?: string | undefined; privateToken?: string | undefined },
+  visitor: Visitor | null,
+): Promise<{ eventType: EventType; door: Door }> {
+  const [types, link] = await Promise.all([
+    listEventTypes(c.get('s').db, c.get('project').id),
+    readPrivateLink(c, asked.privateToken),
+  ])
+  const eventType = types.find((type) => type.slug === asked.eventType)
+  const door = eventType && doorOf(eventType.page, visitor, link)
+  if (!door || !opens(eventType, door)) throw new ApiError(404, 'unknown_event_type')
+  return { eventType, door }
 }
 
 async function answerFor(c: Ctx, booking: Booking, verified: boolean): Promise<BookingAnswer> {

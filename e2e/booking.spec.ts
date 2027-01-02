@@ -106,7 +106,10 @@ test('quien ya viene reserva con el enlace privado sin escribir sus datos', asyn
   await bookAsNew(page, 'conocida@example.com')
   const panel = await browser.newPage({ storageState: HOST })
   await panel.goto('/panel#ajustes')
-  const link = await panel.getByRole('textbox', { name: /^Privado/ }).inputValue()
+  const link = await panel
+    .getByRole('textbox', { name: /^Privado/ })
+    .first()
+    .inputValue()
   await panel.close()
 
   await page.goto(link)

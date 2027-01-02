@@ -8,6 +8,7 @@ import {
   ORIGIN,
   signInClient,
   type World,
+  kinds,
 } from './harness.ts'
 
 let w: World
@@ -23,10 +24,7 @@ const count = async (table: string) =>
 describe('looking for a time', () => {
   test('offers only what the public door opens', async () => {
     const { body } = await w.api('/api/event-types', {})
-    expect(body.eventTypes.map((t: { slug: string }) => t.slug)).toEqual([
-      'primera-cita',
-      'cita-para-dos',
-    ])
+    expect(kinds(body)).toEqual(['primera-cita', 'cita-para-dos'])
     const hidden = await w.api('/api/slots', { ...january, eventType: 'seguimiento' })
     expect(hidden.status).toBe(404)
   })
@@ -209,7 +207,11 @@ describe('nobody learns who is a client', () => {
       }),
     )
     const { project } = await openPage(w, '/', await signInClient(w, 'marta@example.com'))
-    expect(project.me?.person).toEqual({ name: 'Marta Prueba', phoneHint: '••• 0001' })
+    expect(project.me?.person).toEqual({
+      minorName: null,
+      name: 'Marta Prueba',
+      phoneHint: '••• 0001',
+    })
   })
 })
 
@@ -292,7 +294,7 @@ describe('the page', () => {
 
   test('brings what it offers, and nothing of the e-mails', async () => {
     const { project } = await openPage(w)
-    expect(project.eventTypes?.map((type) => type.slug)).toEqual(['primera-cita', 'cita-para-dos'])
+    expect(kinds(project)).toEqual(['primera-cita', 'cita-para-dos'])
     expect(project.settings).not.toHaveProperty('mail')
     expect((await openPage(w, '/panel')).project.eventTypes).toBeNull()
   })

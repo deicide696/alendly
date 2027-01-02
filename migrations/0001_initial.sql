@@ -97,6 +97,7 @@ CREATE TABLE event_types (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
   slug TEXT NOT NULL,
+  page TEXT NOT NULL DEFAULT '', -- where it is offered: '' is the main page
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   price_label TEXT NOT NULL DEFAULT '',

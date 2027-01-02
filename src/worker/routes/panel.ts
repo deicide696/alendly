@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import type { PanelAppointment, PanelCalendars, PanelState } from '../../shared/api.ts'
+import type { PanelAppointment, PanelCalendars, PageLinks, PanelState } from '../../shared/api.ts'
 import { EventRulesSchema, OverridesSchema, WeeklySchema } from '../../shared/config.ts'
 import { DAY, isTimeZone } from '../../shared/slots.ts'
 import { availability, slotsAhead } from '../availability.ts'
@@ -19,7 +19,7 @@ import { bookingById, bookingsOfHost, cancel, move, type Booking } from '../db/b
 import { countFailedJobs, retryFailedJobs } from '../db/jobs.ts'
 import { eraseContact } from '../db/people.ts'
 import { rotatePrivateLink, saveLimits, type Project } from '../db/projects.ts'
-import { privateLinkId } from '../doors.ts'
+import { pagesOf, privateLinkId } from '../doors.ts'
 import { ApiError, logError } from '../errors.ts'
 import { revoke } from '../google/auth.ts'
 import { calendarOf, googleConfigured } from '../google/session.ts'
@@ -61,8 +61,7 @@ panelRoutes.get('/state', async (c) => {
       status: connection?.status ?? 'none',
       email: connection?.email ?? null,
     },
-    privateUrl: await privateUrl(c, project),
-    publicUrl: `${origin(c)}/`,
+    links: await linksOf(c, project, pagesOf(eventTypes)),
     limits: { public: project.maxFuturePublic, private: project.maxFuturePrivate },
     weekly: schedule.weekly,
     overrides: schedule.overrides,
@@ -182,8 +181,10 @@ panelRoutes.put('/limits', async (c) => {
 
 panelRoutes.post('/private-link', async (c) => {
   const project = c.get('project')
-  const version = await rotatePrivateLink(c.get('s').db, project.id)
-  return c.json({ privateUrl: await privateUrl(c, { ...project, privateLinkVersion: version }) })
+  const { db } = c.get('s')
+  const privateLinkVersion = await rotatePrivateLink(db, project.id)
+  const pages = pagesOf(await listEventTypes(db, project.id))
+  return c.json({ links: await linksOf(c, { ...project, privateLinkVersion }, pages) })
 })
 
 panelRoutes.get('/calendars', async (c) => {
@@ -265,7 +266,13 @@ async function ownBooking(c: Ctx): Promise<Booking> {
   return booking
 }
 
-async function privateUrl(c: Ctx, project: Project): Promise<string> {
-  const link = await c.get('s').vault.link('private-link', privateLinkId(project))
-  return `${origin(c)}/privado#${link}`
+async function linksOf(c: Ctx, project: Project, pages: string[]): Promise<PageLinks[]> {
+  const { vault } = c.get('s')
+  return Promise.all(
+    pages.map(async (page) => ({
+      page,
+      publicUrl: `${origin(c)}/${page}`,
+      privateUrl: `${origin(c)}/privado#${await vault.link('private-link', privateLinkId(project, page))}`,
+    })),
+  )
 }

@@ -55,7 +55,8 @@ export function BookingFlow({
   // Without the link, they came with the page or with the person.
   const eventTypes = privateToken
     ? ofLink.data?.eventTypes
-    : (me?.eventTypes ?? project.eventTypes ?? [])
+    : (me?.eventTypes ?? project.eventTypes ?? []).filter((type) => type.page === '')
+  const mine = me?.pages.find(({ page }) => page === eventTypes?.[0]?.page)
   /** Free hours of the kind they usually book. `null` until the first ones arrive. */
   const [free, setFree] = useState<number[] | null>(null)
 
@@ -114,7 +115,7 @@ export function BookingFlow({
       </section>
     )
   }
-  if (me && !me.canBook[privateToken ? 'private' : 'public']) {
+  if (me && mine && !mine.canBook[privateToken ? 'private' : 'public']) {
     return (
       <section class="card narrow">
         <Title>{title}</Title>
@@ -125,12 +126,12 @@ export function BookingFlow({
       </section>
     )
   }
-  const usualType = eventTypes.find((type) => type.slug === me?.usual?.eventType)
+  const usualType = eventTypes.find((type) => type.slug === mine?.usual?.eventType)
   const eventType = asked ?? usualType ?? eventTypes[0]!
   // Whoever chose as a new client and then said who they are goes on with the hour they chose.
   const startsAt = (asked || me) && Number(search.get('hora'))
 
-  const usualTimes = free && (me?.usual?.times.filter((at) => free.includes(at)) ?? [])
+  const usualTimes = free && (mine?.usual?.times.filter((at) => free.includes(at)) ?? [])
   const keepFree = (more: number[]) => {
     if (!usualType) return
     setFree((known) => [...(known ?? []), ...(eventType === usualType ? more : [])])
@@ -161,7 +162,7 @@ export function BookingFlow({
           <>
             <UsualTime
               eventType={usualType}
-              next={me!.usual!.times[0]!}
+              next={mine!.usual!.times[0]!}
               times={usualTimes}
               timeZone={timeZone}
               onPick={(at) => go({ tipo: usualType.slug, hora: String(at) })}

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest'
+import type { MeAnswer } from '../src/shared/api.ts'
 import { friday, MIN } from './database.ts'
 import {
   bookAsNew,
@@ -6,7 +7,9 @@ import {
   cookies,
   createWorld,
   googleSignIn,
+  kinds,
   openPage,
+  privateToken,
   signInClient,
   signInHost,
   type World,
@@ -23,8 +26,7 @@ beforeEach(async () => {
 })
 
 const me = async (headers: Headers) => (await openPage(w, '/', headers)).project.me
-const kinds = (answer: { eventTypes: { slug: string }[] } | null) =>
-  answer?.eventTypes.map((type) => type.slug)
+const main = (known: MeAnswer | null) => known?.pages.find(({ page }) => page === '')
 const NEW = ['primera-cita', 'cita-para-dos']
 const THEIRS = ['seguimiento', 'cita-para-dos']
 
@@ -43,22 +45,17 @@ async function afterTheFirst(): Promise<string> {
   return token
 }
 
-async function privateToken(): Promise<string> {
-  const { body } = await w.api('/api/panel/state', undefined, { headers: await signInHost(w) })
-  return body.privateUrl.split('#')[1]
-}
-
 describe('whoever already came', () => {
   test('enters with Google and books what the private link opens, without it', async () => {
     await afterTheFirst()
     const answer = await googleSignIn(w, 'client', 'marta')
     expect(kinds(answer.body.me)).toEqual(THEIRS)
-    expect(answer.body.me.canBook.public).toBe(true)
+    expect(main(answer.body.me)).toMatchObject({ came: true, canBook: { public: true } })
     const headers = cookies(answer)
     const { project } = await openPage(w, '/', headers)
     expect(kinds(project.me)).toEqual(THEIRS)
     // If they leave, the page goes back to what it offers to anybody.
-    expect(project.eventTypes?.map((type) => type.slug)).toEqual(NEW)
+    expect(kinds(project)).toEqual(NEW)
 
     const month = { eventType: 'seguimiento', month: '2027-01', timeZone: 'America/Bogota' }
     expect((await w.api('/api/slots', month, { headers })).body.days['2027-01-15']).toContain(
@@ -76,7 +73,7 @@ describe('whoever already came', () => {
       const { body } = await book(headers, { startsAt: friday('08:00') + day * DAY })
       expect(body.outcome).toBe('booked')
     }
-    expect((await me(headers))?.canBook).toEqual({ public: false, private: false })
+    expect(main(await me(headers))?.canBook).toEqual({ public: false, private: false })
     expect((await book(headers, { startsAt: friday('08:00') + WEEK })).body.error).toBe(
       'limit_reached',
     )
@@ -94,11 +91,11 @@ describe('whoever already came', () => {
     await afterTheFirst()
     const known = await me(await signInClient(w, EMAIL))
     expect(kinds(known)).toEqual(NEW)
-    expect(known?.canBook.public).toBe(true)
+    expect(main(known)?.canBook.public).toBe(true)
   })
 
   test('enters by an old private link too, and it does not become the new one', async () => {
-    const door = await privateToken()
+    const door = await privateToken(w)
     await afterTheFirst()
     await w.api('/api/panel/private-link', {}, { headers: await signInHost(w) })
     const headers = await signInClient(w, EMAIL)
@@ -149,7 +146,7 @@ describe('nobody else', () => {
   })
 
   test('once the link they booked with is changed, unless they came', async () => {
-    const door = await privateToken()
+    const door = await privateToken(w)
     const headers = await signInClient(w, EMAIL)
     const person = { name: 'Marta Prueba', phone: '3000000001' }
     await book(headers, { privateToken: door, person, consentVersion: '2026-12' })
@@ -174,7 +171,7 @@ describe('the usual day and hour', () => {
   }
 
   test('is the one that repeats, and brings its next dates', async () => {
-    const usual = (await me(await everyFriday()))?.usual
+    const usual = main(await me(await everyFriday()))?.usual
     expect(usual?.eventType).toBe('seguimiento')
     const next = friday('10:00') + 3 * WEEK
     expect(usual?.times.slice(0, 3)).toEqual([next, next + WEEK, next + 2 * WEEK])
@@ -186,23 +183,23 @@ describe('the usual day and hour', () => {
     await afterTheFirst()
     const headers = await signInClient(w, EMAIL)
     for (const weeks of [2, 3]) await book(headers, { startsAt: friday('10:00') + weeks * WEEK })
-    expect((await me(headers))?.usual?.times[0]).toBe(friday('10:00') + WEEK)
+    expect(main(await me(headers))?.usual?.times[0]).toBe(friday('10:00') + WEEK)
   })
 
   test('is none after a single appointment', async () => {
     await afterTheFirst()
-    expect((await me(await signInClient(w, EMAIL)))?.usual).toBeNull()
+    expect(main(await me(await signInClient(w, EMAIL)))?.usual).toBeNull()
   })
 
   test('is none of a kind that is closed', async () => {
     const headers = await everyFriday()
     await w.db`UPDATE alendly.event_types SET active = false WHERE slug = 'seguimiento'`
-    expect((await me(headers))?.usual).toBeNull()
+    expect(main(await me(headers))?.usual).toBeNull()
   })
 
   test('keeps its hour where they live when the clocks change there', async () => {
     const headers = await everyFriday({ timeZone: 'Europe/Madrid' })
-    const hours = (await me(headers))?.usual?.times.map((at) =>
+    const hours = main(await me(headers))?.usual?.times.map((at) =>
       new Intl.DateTimeFormat('es', { timeZone: 'Europe/Madrid', timeStyle: 'short' }).format(at),
     )
     // From the last Sunday of March it is another hour in Bogotá, and the same one in Madrid.

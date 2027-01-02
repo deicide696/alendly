@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { FakeServices } from '../src/dev/fake-services.ts'
-import type { PublicProject } from '../src/shared/api.ts'
+import type { PageLinks, PublicEventType, PublicProject } from '../src/shared/api.ts'
 import { createApp } from '../src/worker/app.ts'
 import type { Database } from '../src/worker/db/client.ts'
 import type { Env } from '../src/worker/env.ts'
@@ -138,6 +138,24 @@ export async function googleSignIn(
 /** Signs in to the panel and returns the cookie. */
 export async function signInHost(w: World): Promise<Record<string, string>> {
   return cookies(await googleSignIn(w, 'host', 'laura'))
+}
+
+/** What the private link of a page carries after the "#". */
+export async function privateToken(w: World, page = ''): Promise<string> {
+  const { body } = await w.api('/api/panel/state', undefined, { headers: await signInHost(w) })
+  return tokenIn(body, page)
+}
+
+export function tokenIn(answer: { links: PageLinks[] }, page = ''): string {
+  return answer.links.find((links) => links.page === page)!.privateUrl.split('#')[1]!
+}
+
+/** The slugs of what a page offers. */
+export function kinds(
+  answer: { eventTypes: PublicEventType[] | null } | null,
+  page = '',
+): string[] | undefined {
+  return answer?.eventTypes?.filter((type) => type.page === page).map((type) => type.slug)
 }
 
 /** Signs a client in with the code of the e-mail, which `to` may name by its phone. */

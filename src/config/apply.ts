@@ -92,6 +92,7 @@ export async function applyConfig(
 
     for (const [position, type] of initial.eventTypes.entries()) {
       const texts = {
+        page: type.page,
         name: type.name,
         description: type.description,
         position,

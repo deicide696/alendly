@@ -3,14 +3,14 @@ import { toMe, toPublic } from './answers.ts'
 import { fromBase64, toBase64Url } from './crypto.ts'
 import { listEventTypes, type EventType } from './db/agenda.ts'
 import { projectFile, type Project } from './db/projects.ts'
-import { offered } from './doors.ts'
+import { offeredTo } from './doors.ts'
 import { ApiError, logError } from './errors.ts'
 import { googleConfigured } from './google/session.ts'
 import type { Ctx } from './http.ts'
 import { currentVisitor } from './visitor.ts'
 
-/** The pages where somebody books, or gets to from Google. */
-const BOOKING = ['/', '/privado', '/citas', '/entrar']
+/** Where nobody books. Any other address of one word may be a page of the project. */
+const ELSEWHERE = ['/panel', '/cita']
 
 /**
  * The page, with all it needs to show itself already in it: the brand and texts of the project,
@@ -18,7 +18,7 @@ const BOOKING = ['/', '/privado', '/citas', '/entrar']
  */
 export async function servePage(c: Ctx): Promise<Response> {
   const project = c.get('project')
-  const books = BOOKING.includes(c.req.path)
+  const books = /^\/[\w-]*$/.test(c.req.path) && !ELSEWHERE.includes(c.req.path)
   const types = books ? listEventTypes(c.get('s').db, project.id) : null
   const [asset, eventTypes, me] = await Promise.all([
     c.env.ASSETS!.fetch(new URL('/index.html', c.req.url)),
@@ -33,7 +33,7 @@ export async function servePage(c: Ctx): Promise<Response> {
     // Google is check enough.
     turnstileSiteKey: (!settings.googleOnly && c.env.TURNSTILE_SITE_KEY) || null,
     google: googleConfigured(c.get('s')),
-    eventTypes: eventTypes && offered(eventTypes, 'public').map(toPublic),
+    eventTypes: eventTypes && offeredTo(null, eventTypes).map(toPublic),
     me,
   }
   const html = (await asset.text())

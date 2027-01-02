@@ -3,7 +3,6 @@ import { MINUTE } from '../shared/slots.ts'
 import { connectionOf, eventTypeById, hostById, type Host } from './db/agenda.ts'
 import {
   bookingById,
-  bookingsOfContact,
   cancel,
   move,
   saveMeeting,
@@ -11,9 +10,9 @@ import {
   type BookingDetails,
 } from './db/bookings.ts'
 import { claimJobs, finishJob, postponeJob, retryJob, type Job } from './db/jobs.ts'
-import { accessCodeById, contactById, eraseOldContacts, sweep } from './db/people.ts'
+import { accessCodeById, eraseOldContacts, sweep } from './db/people.ts'
 import { projectById, projectIds, projectOrigin } from './db/projects.ts'
-import { doorPath } from './doors.ts'
+import { discreetDoorPath } from './doors.ts'
 import { ApiError, logError, ServiceError } from './errors.ts'
 import { eventIdOf } from './google/calendar.ts'
 import { calendarOf } from './google/session.ts'
@@ -86,9 +85,8 @@ async function runJob(
     }
 
     case 'mail_limit': {
-      const contact = await contactById(s.db, job.contact_id!)
-      const [next] = contact ? await bookingsOfContact(s.db, contact.id, s.now) : []
-      if (!next) return
+      const next = await bookingById(s.db, job.booking_id!)
+      if (next?.status !== 'confirmed' || next.starts_at <= s.now) return
       const known = await readBooking(s, next, origin)
       if (!known) return
       const { details, appointment } = known
@@ -124,12 +122,12 @@ async function runJob(
   if (job.kind === 'mail_canceled') {
     const known = await readBooking(s, booking, origin)
     if (!known) return
-    const { details, appointment } = known
+    const { details, appointment, page } = known
     const by = booking.canceled_by === 'client' ? 'client' : 'host'
     const message = text.canceled(
       details.name,
       appointment,
-      `${origin}${await doorPath(s.vault, booking)}`,
+      `${origin}${await discreetDoorPath(s.vault, booking, page)}`,
       by,
     )
     return sendMail(s, settings, details.email, message, job.id)
@@ -169,15 +167,16 @@ async function readBooking(
   s: Services,
   booking: Booking,
   origin: string,
-): Promise<{ details: BookingDetails; appointment: Appointment } | null> {
+): Promise<{ details: BookingDetails; appointment: Appointment; page: string } | null> {
   const details = await openDetails(s, booking)
   if (!details) return null
   const meeting = await openMeeting(s, booking)
   const token = await s.vault.link('manage-link', booking.id)
-  const { slug, changeNoticeMin } = await eventTypeById(s.db, booking.event_type_id)
+  const { slug, page, changeNoticeMin } = await eventTypeById(s.db, booking.event_type_id)
   const changeUntil = booking.starts_at - changeNoticeMin * MINUTE
   return {
     details,
+    page,
     appointment: {
       ...appointmentOf(booking, booking.client_time_zone),
       eventType: slug,

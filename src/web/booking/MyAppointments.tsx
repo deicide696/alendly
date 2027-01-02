@@ -19,7 +19,7 @@ export function MyAppointments() {
       </SignIn>
     )
   }
-  const { appointments, emailHint, person, remembered, canBook } = visitor.me
+  const { appointments, emailHint, person, remembered, pages } = visitor.me
   return (
     <section class="card narrow">
       <Title>Tus citas</Title>
@@ -28,7 +28,7 @@ export function MyAppointments() {
       ) : (
         <AppointmentList appointments={appointments} />
       )}
-      {canBook.public ? (
+      {pages.find(({ page }) => page === '')?.canBook.public ? (
         <p class="actions">
           <a class="button secondary" href="/">
             Reservar otra cita
