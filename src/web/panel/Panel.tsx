@@ -3,18 +3,20 @@ import type { PanelState } from '../../shared/api.ts'
 import { call, codeOf } from '../api.ts'
 import { project } from '../project.ts'
 import { Button, Loading, LoadFailed, Notice, Title, useLoad } from '../ui/controls.tsx'
-import { googleWorksHere, GoogleButton } from '../ui/GoogleButton.tsx'
+import { GoogleDoor } from '../ui/GoogleButton.tsx'
 import { Appointments } from './Appointments.tsx'
+import { Clients } from './Clients.tsx'
 import { EventTypes } from './EventTypes.tsx'
 import { Schedule } from './Schedule.tsx'
 import { Settings } from './Settings.tsx'
 
 const TABS = {
   citas: 'Citas',
+  personas: project.settings.texts.clients,
   horario: 'Horario',
   tipos: 'Tipos de cita',
   ajustes: 'Ajustes',
-} as const
+}
 type Tab = keyof typeof TABS
 
 const readTab = (): Tab => {
@@ -79,6 +81,11 @@ export function Panel() {
     >
       <Warnings {...props} />
       {tab === 'citas' && <Appointments {...props} />}
+      {seen.has('personas') && (
+        <div hidden={tab !== 'personas'}>
+          <Clients {...props} />
+        </div>
+      )}
       {seen.has('horario') && (
         <div hidden={tab !== 'horario'}>
           <Schedule {...props} />
@@ -99,15 +106,7 @@ function Enter() {
   return (
     <section class="card narrow">
       <Title>Entra al panel</Title>
-      {googleWorksHere ? (
-        <GoogleButton who="host" />
-      ) : (
-        <Notice kind="error">
-          {project.google
-            ? 'Google no deja entrar desde esta aplicación. Abre esta página en Safari o en Chrome.'
-            : 'Falta configurar Google en esta agenda. Sin eso no se puede entrar.'}
-        </Notice>
-      )}
+      <GoogleDoor who="host" />
     </section>
   )
 }

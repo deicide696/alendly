@@ -48,7 +48,16 @@ export interface NewBooking {
   /** Hosts whose hours and calendar were just read as free at that time. */
   freeHosts: string[]
   startsAt: number
-  contact: { id: string; emailFp: string; phoneFp: string; dataEnc: string; update: boolean }
+  contact: {
+    id: string
+    emailFp: string
+    phoneFp: string
+    googleFp: string | null
+    dataEnc: string
+    update: boolean
+    /** Whoever books proved to be them. */
+    claimed: boolean
+  }
   detailsEnc: string
   clientTimeZone: string
   privateLinkVersion: number | null
@@ -88,9 +97,10 @@ export async function book(db: Database, input: NewBooking): Promise<BookResult>
              WHERE id = ${contact.id}`
         : tx`
             INSERT INTO alendly.contacts
-              (id, project_id, email_fp, phone_fp, data_enc, created_at, updated_at)
+              (id, project_id, email_fp, phone_fp, google_fp, data_enc, claimed, created_at,
+               updated_at)
             VALUES (${contact.id}, ${input.projectId}, ${contact.emailFp}, ${contact.phoneFp},
-                    ${contact.dataEnc}, ${now}, ${now})
+                    ${contact.googleFp}, ${contact.dataEnc}, ${contact.claimed}, ${now}, ${now})
             ON CONFLICT DO NOTHING`,
       tx`
         WITH
@@ -98,9 +108,10 @@ export async function book(db: Database, input: NewBooking): Promise<BookResult>
           SELECT id FROM alendly.contacts
            WHERE project_id = ${input.projectId} AND email_fp = ${contact.emailFp}),
         future AS (
-          SELECT count(*) < ${input.maxFuture}::int AS fits FROM alendly.bookings
-           WHERE contact_id = (SELECT id FROM person)
-             AND status = 'confirmed' AND starts_at > ${now}),
+          SELECT count(*) < ${input.maxFuture}::int AS fits
+            FROM alendly.bookings b JOIN alendly.event_types t ON t.id = b.event_type_id
+           WHERE b.contact_id = (SELECT id FROM person) AND t.page = ${et.page}
+             AND b.status = 'confirmed' AND b.starts_at > ${now}),
         load AS (
           SELECT eh.host_id, eh.priority, et.assignment,
                  count(b.id) AS total, max(b.created_at) AS last_at
@@ -150,12 +161,18 @@ export async function book(db: Database, input: NewBooking): Promise<BookResult>
         : []),
       queueAfterChange(tx, input.id, input.id, ['calendar', 'mail_booked', 'host_booked']),
       queueReminders(tx, input.id, input.id, input.reminders),
+      // About the next appointment they have, which is why there was no room for another.
       tx`
-        INSERT INTO alendly.jobs (id, project_id, kind, contact_id, run_at)
-        SELECT gen_random_uuid(), b.project_id, 'mail_limit', c.id, b.updated_at
-          FROM alendly.bookings b
-          JOIN alendly.contacts c ON c.project_id = b.project_id AND c.email_fp = ${contact.emailFp}
-         WHERE b.id = ${input.id} AND b.status = 'held'`,
+        INSERT INTO alendly.jobs (id, project_id, kind, booking_id, run_at)
+        SELECT gen_random_uuid(), held.project_id, 'mail_limit', b.id, held.updated_at
+          FROM alendly.bookings held
+          JOIN alendly.contacts c
+            ON c.project_id = held.project_id AND c.email_fp = ${contact.emailFp}
+          JOIN alendly.bookings b
+            ON b.contact_id = c.id AND b.status = 'confirmed' AND b.starts_at > ${now}
+          JOIN alendly.event_types t ON t.id = b.event_type_id AND t.page = ${et.page}
+         WHERE held.id = ${input.id} AND held.status = 'held'
+         ORDER BY b.starts_at LIMIT 1`,
       // A first contact whose slot was already gone leaves nothing behind.
       tx`
         DELETE FROM alendly.contacts WHERE id = ${contact.id} AND created_at = ${now}
@@ -167,7 +184,7 @@ export async function book(db: Database, input: NewBooking): Promise<BookResult>
   if (booking) return booking.status === 'held' ? { kind: 'held' } : { kind: 'booked', booking }
 
   if (input.onLimit === 'refuse') {
-    const taken = await countFuture(db, input.projectId, contact.emailFp, now)
+    const taken = await countFuture(db, input.projectId, contact.emailFp, et.page, now)
     if (taken >= input.maxFuture) throw new ApiError(409, 'limit_reached')
   }
   throw new ApiError(409, 'slot_taken')
@@ -193,12 +210,15 @@ async function countFuture(
   db: Database,
   projectId: string,
   emailFp: string,
+  page: string,
   now: number,
 ): Promise<number> {
   const [row] = await db<{ n: number }[]>`
     SELECT count(*) AS n
-      FROM alendly.bookings b JOIN alendly.contacts c ON c.id = b.contact_id
-     WHERE c.project_id = ${projectId} AND c.email_fp = ${emailFp}
+      FROM alendly.bookings b
+      JOIN alendly.contacts c ON c.id = b.contact_id
+      JOIN alendly.event_types t ON t.id = b.event_type_id
+     WHERE c.project_id = ${projectId} AND c.email_fp = ${emailFp} AND t.page = ${page}
        AND b.status = 'confirmed' AND b.starts_at > ${now}`
   return row!.n
 }
@@ -330,6 +350,43 @@ export async function bookingsOfContact(
     SELECT * FROM alendly.bookings
      WHERE contact_id = ${contactId} AND status = 'confirmed' AND ends_at > ${now}
      ORDER BY starts_at LIMIT 50`
+}
+
+export type PastTime = Pick<Booking, 'event_type_id' | 'starts_at' | 'client_time_zone'>
+
+/** When somebody's last appointments of each page were, the ones ahead too. */
+export async function lastTimes(db: Database, contactId: string): Promise<PastTime[]> {
+  return db<PastTime[]>`
+    SELECT event_type_id, starts_at, client_time_zone FROM (
+      SELECT b.*, row_number() OVER (PARTITION BY t.page ORDER BY b.starts_at DESC) AS turn
+        FROM alendly.bookings b JOIN alendly.event_types t ON t.id = b.event_type_id
+       WHERE b.contact_id = ${contactId} AND b.status = 'confirmed') AS last
+     WHERE turn <= 6 ORDER BY starts_at DESC`
+}
+
+export interface History {
+  /** Their appointments of that page that already were. */
+  past: number
+  last: number | null
+  /** The professional wrote them down as somebody who already came. */
+  before: boolean
+}
+
+export async function historyOf(
+  db: Database,
+  contactId: string | null,
+  page: string,
+  now: number,
+): Promise<History> {
+  const [history] = await db<History[]>`
+    SELECT count(b.id) AS past, max(b.starts_at) AS last, ${page} = ANY (c.client_of) AS before
+      FROM alendly.contacts c
+      LEFT JOIN (alendly.bookings b
+                 JOIN alendly.event_types t ON t.id = b.event_type_id AND t.page = ${page})
+        ON b.contact_id = c.id AND b.status = 'confirmed' AND b.ends_at <= ${now}
+     WHERE c.id = ${contactId}
+     GROUP BY c.id`
+  return history ?? { past: 0, last: null, before: false }
 }
 
 export async function bookingsOfHost(

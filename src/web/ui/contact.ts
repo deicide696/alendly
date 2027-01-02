@@ -1,7 +1,7 @@
+import { localDigits } from '../../shared/phone.ts'
 import { locale } from '../project.ts'
 
-/** How many numbers a phone has at least, when it says no country. */
-const LOCAL = locale.endsWith('-CO') ? 10 : 7
+const LOCAL = localDigits(locale)
 
 export const isEmail = (text: string) => /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(text.trim())
 

@@ -128,22 +128,35 @@ export async function exchangeCode(
 }
 
 export interface GoogleAccount {
+  /** Stays the same whatever happens to the address. */
+  id: string
   email: string
   name: string
-  /** Google runs that mailbox, so its owner is who signed in. Of any other it only heard once. */
+  /** They proved once to Google that the mailbox was theirs. */
+  verified: boolean
+  /** Google runs that mailbox, so its owner is who signed in. */
   trusted: boolean
 }
 
 /** Who signed in. The token that comes along is not kept nor used. */
 export async function identify(...asked: Parameters<typeof redeem>): Promise<GoogleAccount> {
-  const { email, email_verified, name, hd } = claimsOf((await redeem(...asked)).id_token)
-  if (!email) throw new ServiceError('google_incomplete_answer', true)
+  const { sub, email, email_verified, name, hd } = claimsOf((await redeem(...asked)).id_token)
+  if (!sub || !email) throw new ServiceError('google_incomplete_answer', true)
   // https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
-  const trusted = /@gmail\.com$/i.test(email) || (email_verified === true && Boolean(hd))
-  return { email: normalizeEmail(email), name: (name ?? '').trim().slice(0, 100), trusted }
+  const gmail = /@gmail\.com$/i.test(email)
+  const verified = gmail || email_verified === true
+  const trusted = gmail || (verified && Boolean(hd))
+  return {
+    id: sub,
+    email: normalizeEmail(email),
+    name: (name ?? '').trim().slice(0, 100),
+    verified,
+    trusted,
+  }
 }
 
 interface Claims {
+  sub?: string
   email?: string
   email_verified?: boolean
   name?: string

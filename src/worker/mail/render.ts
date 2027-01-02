@@ -6,10 +6,18 @@ export interface Message {
   html: string
 }
 
+/** One thing of a day. */
+export interface Row {
+  hours: string
+  what: string
+  /** The one the e-mail is about. */
+  here: boolean
+}
+
 /** The pieces an e-mail is made of. Each one knows how to look with and without styles. */
 export type Block =
   | { text: string }
-  | { heading: string; text?: string; steps?: string[] }
+  | { heading: string; text?: string; steps?: string[]; rows?: Row[] }
   | { code: string }
   | {
       when: {
@@ -21,6 +29,8 @@ export type Block =
         canceled: boolean
       }
     }
+  /** Somebody, and what is known of them, one thing on each line. */
+  | { who: string; facts: string[] }
   | { button: string; url: string }
   | { link: string; url: string }
 
@@ -51,7 +61,7 @@ export function render(settings: ProjectSettings, letter: Letter): Message {
   const a = (url: string, inside: string) =>
     `<a href="${escape(url)}" style="color:${primary};font-weight:600;text-decoration:underline">${escape(inside)}</a>`
 
-  const html = letter.blocks.map((block) => {
+  const html = letter.blocks.map((block, i) => {
     if ('text' in block && !('heading' in block)) return p('', escape(block.text!))
     if ('heading' in block) {
       const title = `<h2 style="margin:0 0 8px;font-size:17px;line-height:24px;color:${text}">${escape(block.heading)}</h2>`
@@ -59,14 +69,27 @@ export function render(settings: ProjectSettings, letter: Letter): Message {
         (step, i) =>
           `<tr><td width="28" valign="top" style="padding:0 12px 12px 0"><div style="width:28px;height:28px;border-radius:14px;background:${primary};color:${onPrimary};font-size:14px;line-height:28px;font-weight:700;text-align:center">${i + 1}</div></td><td valign="top" style="padding:1px 0 12px;font-size:16px;line-height:25px">${escape(step)}</td></tr>`,
       )
+      const rows = (block.rows ?? []).map(({ hours, what, here }) => {
+        const look = here
+          ? `background:${primary};color:${onPrimary};font-weight:700`
+          : `background:${background}`
+        return `<tr><td width="1%" valign="top" style="padding:9px 8px 9px 12px;white-space:nowrap;border-bottom:3px solid ${surface};border-radius:8px 0 0 8px;font-size:14px;line-height:21px;${look}">${escape(hours)}</td><td valign="top" style="padding:9px 12px 9px 8px;border-bottom:3px solid ${surface};border-radius:0 8px 8px 0;font-size:15px;line-height:21px;word-break:break-word;${look}">${escape(what)}</td></tr>`
+      })
       return (
         `<div style="margin:24px 0 0;padding:24px 0 0;border-top:1px solid ${line}">${title}` +
         (block.text ? p('margin-bottom:8px', escape(block.text)) : '') +
         (steps.length > 0
           ? `<table role="presentation" cellspacing="0" cellpadding="0" width="100%" style="margin:12px 0 0">${steps.join('')}</table>`
           : '') +
+        (rows.length > 0
+          ? `<table role="presentation" cellspacing="0" cellpadding="0" width="100%" style="margin:12px 0 20px">${rows.join('')}</table>`
+          : '') +
         '</div>'
       )
+    }
+    if ('who' in block) {
+      const facts = block.facts.map((fact) => `<div>${escape(fact)}</div>`)
+      return `<div style="margin:0 0 16px"><div style="font-size:18px;line-height:26px;font-weight:700">${escape(block.who)}</div><div style="font-size:16px;line-height:25px">${facts.join('')}</div></div>`
     }
     if ('code' in block) {
       const half = Math.ceil(block.code.length / 2)
@@ -87,7 +110,8 @@ export function render(settings: ProjectSettings, letter: Letter): Message {
     if ('button' in block) {
       return `<p style="margin:0 0 16px"><a href="${escape(block.url)}" style="display:block;padding:14px 20px;border-radius:10px;background:${primary};color:${onPrimary};font-size:16px;line-height:22px;font-weight:700;text-align:center;text-decoration:none">${escape(block.button)}</a></p>`
     }
-    return p('margin-bottom:8px', a(block.url, block.link))
+    const next = letter.blocks[i + 1]
+    return p(next && 'button' in next ? '' : 'margin-bottom:8px', a(block.url, block.link))
   })
 
   const { signature } = mail
@@ -104,10 +128,12 @@ export function render(settings: ProjectSettings, letter: Letter): Message {
   const plain = letter.blocks.map((block) => {
     if ('heading' in block) {
       const steps = (block.steps ?? []).map((step, i) => `${i + 1}. ${step}`)
-      return [block.heading, ...(block.text ? [block.text] : []), ...steps].join('\n')
+      const rows = (block.rows ?? []).map(({ hours, what }) => `${hours}: ${what}`)
+      return [block.heading, ...(block.text ? [block.text] : []), ...steps, ...rows].join('\n')
     }
     if ('text' in block) return block.text
     if ('code' in block) return block.code
+    if ('who' in block) return [block.who, ...block.facts].join('\n')
     if ('when' in block) {
       const { day, hours, zone } = block.when
       return `${day}\n${hours}\n${zone}`

@@ -9,6 +9,7 @@ import {
   googleSignIn,
   lastCode,
   openPage,
+  privateToken,
   signInClient,
   signInHost,
   type World,
@@ -41,7 +42,13 @@ describe('a client with Google', () => {
       googleName: 'Marta Nuñez Prueba',
       remembered: false,
       needsConsent: true,
-      canBook: { public: true, private: true },
+      eventTypes: (await openPage(w)).project.eventTypes,
+      pages: ['', 'equipos'].map((page) => ({
+        page,
+        came: false,
+        canBook: { public: true, private: true },
+        usual: null,
+      })),
       appointments: [],
     }
     expect(answer.body).toEqual({ me: known, person: null })
@@ -63,7 +70,10 @@ describe('a client with Google', () => {
     expect(await me(headers)).toMatchObject({
       person: { name: 'Marta Prueba', phoneHint: '••• 0001' },
       needsConsent: false,
-      canBook: { public: false, private: true },
+      pages: [
+        { page: '', canBook: { public: false, private: true } },
+        { page: 'equipos', canBook: { public: true, private: true } },
+      ],
     })
   })
 
@@ -203,9 +213,7 @@ describe('with a code', () => {
 
 describe('what somebody known changes', () => {
   test('the name alone, or the phone too, and it is kept', async () => {
-    const door = (
-      await w.api('/api/panel/state', undefined, { headers: await signInHost(w) })
-    ).body.privateUrl.split('#')[1]
+    const door = await privateToken(w)
     await bookAsNew(w)
     const headers = await signInClient(w, EMAIL)
     const book = (day: number, person: object) =>
@@ -220,7 +228,10 @@ describe('what somebody known changes', () => {
         }),
       )
     expect((await book(3, { name: 'Marta Nueva' })).body.outcome).toBe('booked')
-    expect((await me(headers))?.person).toEqual({ name: 'Marta Nueva', phoneHint: '••• 0001' })
+    expect((await me(headers))?.person).toMatchObject({
+      name: 'Marta Nueva',
+      phoneHint: '••• 0001',
+    })
     await book(4, { name: 'Marta Nueva', phone: '300 000 0777' })
     expect((await me(headers))?.person?.phoneHint).toBe('••• 0777')
     // The new phone finds them, and the old one no longer does.

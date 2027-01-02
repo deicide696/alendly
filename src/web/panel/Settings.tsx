@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks'
-import type { PanelCalendars } from '../../shared/api.ts'
+import type { PageLinks, PanelCalendars } from '../../shared/api.ts'
 import { call } from '../api.ts'
 import {
   Button,
   Check,
+  CopyButton,
   Field,
   Loading,
   LoadFailed,
@@ -45,8 +46,9 @@ function Links({ state, reload }: PanelProps) {
   return (
     <div class="card">
       <h2>Tus enlaces</h2>
-      <CopyLink label="Público, para quien viene por primera vez" url={state.publicUrl} />
-      <CopyLink label="Privado, para quien ya viene" url={state.privateUrl} />
+      {state.links.map((link) => (
+        <LinksOfPage key={link.page} {...link} state={state} />
+      ))}
       {asking ? (
         <Confirm
           text="¿Crear otro enlace privado? El de ahora deja de servir y tendrás que enviar el nuevo."
@@ -71,21 +73,40 @@ function Links({ state, reload }: PanelProps) {
   )
 }
 
+/** With more than one page, each link says what it is for. */
+function LinksOfPage({
+  page,
+  publicUrl,
+  privateUrl,
+  state,
+}: PageLinks & Pick<PanelProps, 'state'>) {
+  const names = (door: 'inPublic' | 'inPrivate') =>
+    state.eventTypes
+      .filter((type) => type.page === page && type[door])
+      .map((type) => type.name)
+      .join(', ')
+  const several = state.links.length > 1
+  return (
+    <>
+      <CopyLink
+        label={
+          several ? `Público: ${names('inPublic')}` : 'Público, para quien viene por primera vez'
+        }
+        url={publicUrl}
+      />
+      <CopyLink
+        label={several ? `Privado: ${names('inPrivate')}` : 'Privado, para quien ya viene'}
+        url={privateUrl}
+      />
+    </>
+  )
+}
+
 function CopyLink({ label, url }: { label: string; url: string }) {
-  const [copied, setCopied] = useState(false)
   return (
     <div class="copy">
       <Field label={label} value={url} onValue={() => undefined} readOnly />
-      <Button
-        onClick={() =>
-          void navigator.clipboard.writeText(url).then(() => {
-            setCopied(true)
-            setTimeout(() => setCopied(false), 2000)
-          })
-        }
-      >
-        {copied ? 'Copiado' : 'Copiar'}
-      </Button>
+      <CopyButton text={url}>Copiar</CopyButton>
     </div>
   )
 }
@@ -133,7 +154,10 @@ function Google({ state, reload }: PanelProps) {
           {error && <Notice kind="error">{error.text}</Notice>}
         </>
       ) : (
-        <p>La agenda solo ve si una hora está ocupada, y crea ahí tus citas.</p>
+        <p>
+          La agenda no ofrece las horas que ya tienes ocupadas, y crea ahí tus citas. En el aviso de
+          cada cita te dice qué más tienes ese día.
+        </p>
       )}
     </div>
   )
@@ -214,7 +238,7 @@ function Limits({ state, reload }: PanelProps) {
       <h2>Máximo de citas próximas por persona</h2>
       <div class="grid">
         <Field
-          label="En la página pública"
+          label="Persona nueva"
           type="number"
           min={1}
           max={50}
@@ -223,7 +247,7 @@ function Limits({ state, reload }: PanelProps) {
           required
         />
         <Field
-          label="Con el enlace privado"
+          label="Quien ya viene"
           type="number"
           min={1}
           max={50}

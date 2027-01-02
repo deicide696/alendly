@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { bookAsNew, HOST, mails, nextMail, pickTime, signIn } from './helpers.ts'
+import { bookAsNew, mails, nextMail, pickTime, signIn, privateLink } from './helpers.ts'
 
 test('la página lleva los colores y las letras de la marca', async ({ page }) => {
   await page.goto('/')
@@ -104,10 +104,7 @@ test('quien ya viene reserva con el enlace privado sin escribir sus datos', asyn
   browser,
 }) => {
   await bookAsNew(page, 'conocida@example.com')
-  const panel = await browser.newPage({ storageState: HOST })
-  await panel.goto('/panel#ajustes')
-  const link = await panel.getByRole('textbox', { name: /^Privado/ }).inputValue()
-  await panel.close()
+  const link = await privateLink(browser)
 
   await page.goto(link)
   await signIn(page, 'conocida@example.com')

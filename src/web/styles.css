@@ -357,7 +357,8 @@ footer {
   outline-offset: 1px;
 }
 input:not([type='checkbox']),
-select {
+select,
+textarea {
   width: 100%;
   min-height: 46px;
   padding: 10px 12px;
@@ -366,6 +367,12 @@ select {
   background: var(--surface);
   /* Smaller text makes iPhones zoom the page. */
   font-size: 1rem;
+}
+textarea {
+  display: block;
+  font-family: inherit;
+  line-height: 1.5;
+  resize: vertical;
 }
 input.code {
   max-width: 200px;
@@ -762,6 +769,21 @@ input.code {
 }
 .panel .card.appointment {
   gap: 8px;
+}
+/* Nothing left to do with them: the only button goes beside the name. */
+.panel .card.settled {
+  grid-template-columns: 1fr auto;
+}
+.panel .card.settled > * {
+  grid-column: 1;
+}
+.panel .card.settled > .actions {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+}
+.panel .card.settled > :is(.confirm, .notice) {
+  grid-column: 1 / -1;
 }
 .card .actions {
   margin-top: 4px;

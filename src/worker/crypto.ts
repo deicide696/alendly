@@ -6,8 +6,9 @@
 import { CODE_DIGITS } from '../shared/api.ts'
 
 type Purpose = 'contact' | 'booking' | 'google' | 'session' | 'code'
+type LinkPurpose = 'manage-link' | 'private-link' | 'invitation'
 type SignPurpose =
-  'email-fp' | 'phone-fp' | 'manage-link' | 'private-link' | 'access-code' | 'rate-limit'
+  'email-fp' | 'phone-fp' | 'google-fp' | LinkPurpose | 'access-code' | 'rate-limit'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -97,6 +98,10 @@ export class Vault {
     return toBase64Url(await this.#sign('phone-fp', `${projectId}:${digits}`))
   }
 
+  async googleFingerprint(projectId: string, accountId: string): Promise<string> {
+    return toBase64Url(await this.#sign('google-fp', `${projectId}:${accountId}`))
+  }
+
   async rateLimitKey(parts: string): Promise<string> {
     return toBase64Url((await this.#sign('rate-limit', parts)).subarray(0, 18))
   }
@@ -109,11 +114,11 @@ export class Vault {
   }
 
   /** `<id>.<signature>`: whoever holds it may act on that id. */
-  async link(purpose: 'manage-link' | 'private-link', id: string): Promise<string> {
+  async link(purpose: LinkPurpose, id: string): Promise<string> {
     return `${id}.${toBase64Url((await this.#sign(purpose, id)).subarray(0, 24))}`
   }
 
-  async readLink(purpose: 'manage-link' | 'private-link', token: string): Promise<string | null> {
+  async readLink(purpose: LinkPurpose, token: string): Promise<string | null> {
     const id = token.slice(0, token.lastIndexOf('.'))
     if (!id) return null
     return sameText(await this.link(purpose, id), token) ? id : null

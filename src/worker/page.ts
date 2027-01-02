@@ -1,15 +1,16 @@
-import type { MeAnswer, PublicEventType, PublicProject } from '../shared/api.ts'
+import type { MeAnswer, PublicProject } from '../shared/api.ts'
 import { toMe, toPublic } from './answers.ts'
 import { fromBase64, toBase64Url } from './crypto.ts'
-import { listEventTypes } from './db/agenda.ts'
+import { listEventTypes, type EventType } from './db/agenda.ts'
 import { projectFile, type Project } from './db/projects.ts'
+import { offeredTo } from './doors.ts'
 import { ApiError, logError } from './errors.ts'
 import { googleConfigured } from './google/session.ts'
-import { opensThrough, type Ctx } from './http.ts'
+import type { Ctx } from './http.ts'
 import { currentVisitor } from './visitor.ts'
 
-/** The pages where somebody books, or gets to from Google. */
-const BOOKING = ['/', '/privado', '/citas', '/entrar']
+/** Where nobody books. Any other address of one word may be a page of the project. */
+const ELSEWHERE = ['/panel', '/cita']
 
 /**
  * The page, with all it needs to show itself already in it: the brand and texts of the project,
@@ -17,20 +18,22 @@ const BOOKING = ['/', '/privado', '/citas', '/entrar']
  */
 export async function servePage(c: Ctx): Promise<Response> {
   const project = c.get('project')
-  const books = BOOKING.includes(c.req.path)
+  const books = /^\/[\w-]*$/.test(c.req.path) && !ELSEWHERE.includes(c.req.path)
+  const types = books ? listEventTypes(c.get('s').db, project.id) : null
   const [asset, eventTypes, me] = await Promise.all([
     c.env.ASSETS!.fetch(new URL('/index.html', c.req.url)),
-    books ? publicEventTypes(c) : null,
-    books ? whoComesBack(c) : null,
+    types,
+    types && whoComesBack(c, types),
   ])
   const nonce = toBase64Url(crypto.getRandomValues(new Uint8Array(16)))
   const { mail: _, ...settings } = project.settings
   const data: PublicProject = {
     slug: project.slug,
     settings,
-    turnstileSiteKey: c.env.TURNSTILE_SITE_KEY || null,
+    // Google is check enough.
+    turnstileSiteKey: (!settings.googleOnly && c.env.TURNSTILE_SITE_KEY) || null,
     google: googleConfigured(c.get('s')),
-    eventTypes,
+    eventTypes: eventTypes && offeredTo(null, eventTypes).map(toPublic),
     me,
   }
   const html = (await asset.text())
@@ -68,16 +71,11 @@ export async function servePage(c: Ctx): Promise<Response> {
   })
 }
 
-async function publicEventTypes(c: Ctx): Promise<PublicEventType[]> {
-  const types = await listEventTypes(c.get('s').db, c.get('project').id)
-  return types.filter((type) => opensThrough(type, 'public')).map(toPublic)
-}
-
 /** Whatever fails here, the page is still good for somebody who comes for the first time. */
-async function whoComesBack(c: Ctx): Promise<MeAnswer | null> {
+async function whoComesBack(c: Ctx, types: Promise<EventType[]>): Promise<MeAnswer | null> {
   try {
     const visitor = await currentVisitor(c)
-    return visitor && (await toMe(c, visitor))
+    return visitor && (await toMe(c, visitor, types))
   } catch (error) {
     if (!(error instanceof ApiError)) logError('visitor', error)
     return null

@@ -1,9 +1,10 @@
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
-import type { GoogleAnswer } from '../../shared/api.ts'
+import type { GoogleAnswer, InvitationAnswer } from '../../shared/api.ts'
 import { MINUTE } from '../../shared/slots.ts'
-import { toMe } from '../answers.ts'
+import { openContact, toMe } from '../answers.ts'
+import { takeInvitation } from '../clients.ts'
 import { normalizeEmail, sameText, toBase64Url } from '../crypto.ts'
 import { hostByGoogleAccount } from '../db/agenda.ts'
 import {
@@ -27,18 +28,19 @@ import {
   type App,
   type Ctx,
 } from '../http.ts'
-import { currentVisitor, forgetVisitor, rememberVisitor, signInVisitor } from '../visitor.ts'
+import {
+  contactOf,
+  currentVisitor,
+  forgetVisitor,
+  rememberVisitor,
+  signInVisitor,
+} from '../visitor.ts'
+import { phoneSchema } from './fields.ts'
 
 /** How a client and the professional say who they are. */
 export const accessRoutes = new Hono<App>()
 
 const HOUR = 60 * MINUTE
-
-export const phoneSchema = z
-  .string()
-  .trim()
-  .regex(/^\+?[\d\s()-]{7,20}$/)
-  .refine((value) => value.replaceAll(/\D/g, '').length >= 7)
 
 /** An e-mail, or the phone somebody booked with. */
 const mailboxOrPhone = z
@@ -52,7 +54,13 @@ const mailboxOrPhone = z
     return z.NEVER
   })
 
+/** A code by e-mail is one of the ways in that `googleOnly` closes. */
+function checkCodes(c: Ctx): void {
+  if (c.get('project').settings.googleOnly) throw new ApiError(403, 'google_only')
+}
+
 accessRoutes.post('/access/code', async (c) => {
+  checkCodes(c)
   const { to, turnstileToken } = await readBody(
     c,
     z.object({ to: mailboxOrPhone, turnstileToken: z.string().max(4000).optional() }),
@@ -86,15 +94,11 @@ async function mailboxOfPhone(c: Ctx, phone: string): Promise<string | null> {
   const phoneFp = await s.vault.phoneFingerprint(project.id, phone)
   const contact = await contactByPhone(s.db, project.id, phoneFp)
   if (!contact) return null
-  const data = await s.vault.open<{ email: string }>(
-    'contact',
-    `contact:${contact.id}`,
-    contact.data_enc,
-  )
-  return data?.email ?? null
+  return (await openContact(c, contact))?.email ?? null
 }
 
 accessRoutes.post('/access/verify', async (c) => {
+  checkCodes(c)
   const body = await readBody(c, z.object({ id: z.uuid(), code: z.string().regex(/^\d{6}$/) }))
   const s = c.get('s')
   await limit(c, 'verify-ip', ip(c), 40, HOUR)
@@ -110,7 +114,8 @@ accessRoutes.post('/access/verify', async (c) => {
   if (!address || !(await useAccessCode(s.db, code.id, s.now))) {
     throw new ApiError(401, 'wrong_code')
   }
-  return c.json({ me: await toMe(c, await signInVisitor(c, { email: address })) })
+  const visitor = await signInVisitor(c, { email: address, google: null })
+  return c.json({ me: await toMe(c, visitor!) })
 })
 
 accessRoutes.post('/me/remember', async (c) => {
@@ -129,6 +134,19 @@ accessRoutes.post('/me/forget', async (c) => {
   }
   forgetVisitor(c)
   return c.json({ ok: true })
+})
+
+accessRoutes.post('/me/invitation', async (c) => {
+  const body = await readBody(
+    c,
+    // `join`: they said that the data this account already has is theirs too.
+    z.object({ token: z.string().max(300), join: z.boolean().default(false) }),
+  )
+  const visitor = await currentVisitor(c)
+  if (!visitor) throw new ApiError(401, 'session_expired')
+  const page = await takeInvitation(c, visitor, body.token, body.join)
+  const contact = await contactOf(c, visitor.email)
+  return c.json({ me: await toMe(c, { ...visitor, contact }), page } satisfies InvitationAnswer)
 })
 
 /** Ties the trip to Google to this browser: nobody can hand somebody else an answer of theirs. */
@@ -197,12 +215,13 @@ accessRoutes.post('/google/sign-in/finish', async (c) => {
     await openHostSession(c, host, account.email)
     return c.json({ me: null, person: null } satisfies GoogleAnswer)
   }
-  if (!account.trusted) {
-    const person = { name: account.name, email: account.email }
-    return c.json({ me: null, person } satisfies GoogleAnswer)
-  }
-  const visitor = await signInVisitor(c, { email: account.email, googleName: account.name })
-  return c.json({ me: await toMe(c, visitor), person: null } satisfies GoogleAnswer)
+  const { name, email, verified, trusted } = account
+  const project = c.get('project')
+  const fp = trusted ? null : await s.vault.googleFingerprint(project.id, account.id)
+  const visitor = verified ? await signInVisitor(c, { email, google: { name, fp } }) : null
+  if (visitor) return c.json({ me: await toMe(c, visitor), person: null } satisfies GoogleAnswer)
+  if (project.settings.googleOnly) throw new ApiError(403, 'account_not_trusted')
+  return c.json({ me: null, person: { name, email } } satisfies GoogleAnswer)
 })
 
 function tripContext(c: Ctx): string {

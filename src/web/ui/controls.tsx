@@ -62,6 +62,22 @@ export function Button({
   )
 }
 
+export function CopyButton({ text, children }: { text: string; children: ComponentChildren }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <Button
+      onClick={() =>
+        void navigator.clipboard.writeText(text).then(() => {
+          setCopied(true)
+          setTimeout(() => setCopied(false), 2000)
+        })
+      }
+    >
+      {copied ? 'Copiado' : children}
+    </Button>
+  )
+}
+
 export function Back({ onClick }: { onClick: () => void }) {
   return (
     <Button kind="link" class="back" onClick={onClick}>
@@ -188,7 +204,7 @@ export function useProblems() {
   return {
     form,
     /** What is wrong with a field, once the person tried to go on. */
-    say: (problem: string | null | undefined) => (shown && problem) || undefined,
+    say: (problem: string | false | null | undefined) => (shown && problem) || undefined,
     /** Whether the person can go on. */
     pass: (...problems: unknown[]) => {
       const wrong = problems.some(Boolean)

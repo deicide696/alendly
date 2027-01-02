@@ -1,9 +1,10 @@
-import type { MeAnswer, MyAppointment, PublicEventType } from '../shared/api.ts'
-import { MINUTE } from '../shared/slots.ts'
+import { DateTime } from 'luxon'
+import type { MeAnswer, MyAppointment, MyPage, PublicEventType } from '../shared/api.ts'
+import { DAY, MINUTE } from '../shared/slots.ts'
 import { eventTypeById, listEventTypes, type EventType } from './db/agenda.ts'
-import { bookingsOfContact, type Booking } from './db/bookings.ts'
-import { hasConsent, type Contact } from './db/people.ts'
-import { doorPath } from './doors.ts'
+import { bookingsOfContact, lastTimes, type Booking, type PastTime } from './db/bookings.ts'
+import { hasConsent, type Contact, type ContactData } from './db/people.ts'
+import { doorOf, doorPath, maxFuture, offeredTo, pagesOf } from './doors.ts'
 import type { Ctx } from './http.ts'
 import { openMeeting } from './jobs.ts'
 import type { Visitor } from './visitor.ts'
@@ -13,6 +14,7 @@ import type { Visitor } from './visitor.ts'
 export function toPublic(type: EventType): PublicEventType {
   return {
     slug: type.slug,
+    page: type.page,
     name: type.name,
     description: type.description,
     price: type.price,
@@ -45,56 +47,91 @@ export async function toAppointment(
     status: booking.status === 'canceled' ? 'canceled' : 'confirmed',
     meetUrl: meeting?.meetUrl ?? null,
     canChange: canChange(booking, eventType, s.now),
-    bookAgain: await doorPath(s.vault, booking),
+    bookAgain: await doorPath(s.vault, booking, eventType.page),
   }
 }
 
-export async function toMe(c: Ctx, visitor: Visitor): Promise<MeAnswer> {
+export async function toMe(
+  c: Ctx,
+  visitor: Visitor,
+  reading = listEventTypes(c.get('s').db, c.get('project').id),
+): Promise<MeAnswer> {
   const s = c.get('s')
   const project = c.get('project')
   const { contact } = visitor
-  const [data, consented, bookings, types] = contact
-    ? await Promise.all([
-        openContact(c, contact),
-        hasConsent(s.db, contact.id, project.settings.privacy.consentVersion),
-        bookingsOfContact(s.db, contact.id, s.now),
-        listEventTypes(s.db, project.id),
-      ])
-    : [null, false, [], []]
-  const ahead = bookings.filter((booking) => booking.starts_at > s.now).length
+  const { consentVersion } = project.settings.privacy
+  const [types, [data, consented], bookings, last] = await Promise.all([
+    reading,
+    contact
+      ? openContact(c, contact).then(async (known) => {
+          const forMinor = Boolean(known?.minorName)
+          return [known, await hasConsent(s.db, contact.id, consentVersion, forMinor)] as const
+        })
+      : [null, false],
+    contact ? bookingsOfContact(s.db, contact.id, s.now) : [],
+    contact?.came_to.length ? lastTimes(s.db, contact.id) : [],
+  ])
+  const theirs = offeredTo(visitor, types)
+  const typeOf = (booking: Booking) => types.find((type) => type.id === booking.event_type_id)!
   return {
     emailHint: maskEmail(visitor.email),
     person: data && {
       name: data.name,
-      phoneHint: `••• ${data.phone.replaceAll(/\D/g, '').slice(-4)}`,
+      phoneHint: data.phone ? `••• ${data.phone.replaceAll(/\D/g, '').slice(-4)}` : null,
+      minorName: data.minorName ?? null,
     },
-    googleName: visitor.googleName,
+    googleName: visitor.google?.name ?? null,
     remembered: visitor.remembered,
     needsConsent: !consented,
-    canBook: {
-      public: ahead < project.maxFuturePublic,
-      private: ahead < project.maxFuturePrivate,
-    },
-    appointments: await Promise.all(
-      bookings.map((booking) =>
-        toAppointment(
-          c,
-          booking,
-          types.find((type) => type.id === booking.event_type_id)!,
+    eventTypes: theirs.map(toPublic),
+    pages: pagesOf(types).map((page) => {
+      const door = doorOf(page, visitor, null)
+      const ahead = bookings.filter((b) => b.starts_at > s.now && typeOf(b).page === page).length
+      return {
+        page,
+        came: door === 'returning',
+        canBook: {
+          public: ahead < maxFuture(project, door),
+          private: ahead < maxFuture(project, 'link'),
+        },
+        usual: usualTime(
+          last,
+          theirs.filter((type) => type.page === page),
+          s.now,
         ),
-      ),
+      }
+    }),
+    appointments: await Promise.all(
+      bookings.map((booking) => toAppointment(c, booking, typeOf(booking))),
     ),
   }
 }
 
-export function openContact(c: Ctx, contact: Contact) {
-  return c
-    .get('s')
-    .vault.open<{ name: string; phone: string }>(
-      'contact',
-      `contact:${contact.id}`,
-      contact.data_enc,
-    )
+const WEEK = 7 * DAY
+
+/** Twice at the same hour of the same weekday is a habit. Once is not. */
+function usualTime(last: PastTime[], eventTypes: EventType[], now: number): MyPage['usual'] {
+  const habits = new Map<string, { slug: string; latest: DateTime; times: number }>()
+  for (const { event_type_id, starts_at, client_time_zone: zone } of last) {
+    const slug = eventTypes.find((type) => type.id === event_type_id)?.slug
+    if (!slug) continue
+    const latest = DateTime.fromMillis(starts_at, { zone })
+    const habit = `${slug} ${latest.toFormat('c HH:mm')}`
+    const known = habits.get(habit) ?? { slug, latest, times: 0 }
+    habits.set(habit, { ...known, times: known.times + 1 })
+  }
+  const [usual] = [...habits.values()].sort((a, b) => b.times - a.times)
+  if (!usual || usual.times < 2) return null
+  const over = Math.floor((now - usual.latest.toMillis()) / WEEK)
+  // The first may be over, and the rest reach as far as an answer of /slots: two months.
+  const times = Array.from({ length: 11 }, (_, i) =>
+    usual.latest.plus({ weeks: over + i }).toMillis(),
+  )
+  return { eventType: usual.slug, times: times.filter((at) => at > now) }
+}
+
+export function openContact(c: Ctx, contact: Contact): Promise<ContactData | null> {
+  return c.get('s').vault.open('contact', `contact:${contact.id}`, contact.data_enc)
 }
 
 /** Enough to know which of their addresses it is, and useless to anybody else. */

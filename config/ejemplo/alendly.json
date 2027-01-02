@@ -104,6 +104,27 @@
         "durationMin": 80,
         "stepMin": 30,
         "bufferAfterMin": 15
+      },
+      {
+        "slug": "primera-de-equipo",
+        "page": "equipos",
+        "name": "Primera sesión de equipo",
+        "description": "Para entender qué necesita el equipo.",
+        "visibility": ["public"],
+        "allowCompanion": true,
+        "durationMin": 80,
+        "stepMin": 30,
+        "bufferAfterMin": 15
+      },
+      {
+        "slug": "seguimiento-de-equipo",
+        "page": "equipos",
+        "name": "Seguimiento de equipo",
+        "visibility": ["private"],
+        "allowCompanion": true,
+        "durationMin": 80,
+        "stepMin": 30,
+        "bufferAfterMin": 15
       }
     ]
   }

@@ -131,7 +131,7 @@ En Cloudflare › Turnstile, crea un widget para la dirección de la agenda. La 
 npx wrangler secret put TURNSTILE_SECRET_KEY -c wrangler.local.jsonc
 ```
 
-Sin estas dos llaves la agenda funciona, pero solo la protegen los límites de intentos.
+Sin estas dos llaves la agenda funciona, pero solo la protegen los límites de intentos. Con [`googleOnly`](configuracion.md#solo-con-google) no hacen falta: nadie reserva sin su cuenta de Google.
 
 ## 6. Publicar
 
@@ -143,7 +143,7 @@ pnpm run deploy -c wrangler.local.jsonc
 
 El primer `secret put` crea el Worker si todavía no existe. Después entra a `https://agenda.midominio.com/panel` con tu cuenta de Google, que es la de `initial.host.googleAccounts` o, si no lo escribiste, la de `initial.host.email`, y conecta Google Calendar. Hasta ese momento la página no muestra horarios.
 
-Antes de compartir la dirección, haz el recorrido desde un celular: reserva escribiendo los datos, revisa que el correo y el evento con Meet lleguen, mueve la cita y cancélala. Hazlo otra vez con «Continuar con Google», desde una cuenta que no sea la tuya.
+Antes de compartir la dirección, haz el recorrido desde un celular: reserva escribiendo los datos, revisa que el correo y el evento con Meet lleguen, mueve la cita y cancélala. Hazlo otra vez con «Continuar con Google», desde una cuenta que no sea la tuya. Con `googleOnly` basta esta segunda vez, y conviene repetirla con una cuenta de Google que tenga un correo de otro proveedor.
 
 ## Actualizar
 

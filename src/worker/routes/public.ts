@@ -4,7 +4,6 @@ import type { BookingAnswer } from '../../shared/api.ts'
 import { isTimeZone, MINUTE } from '../../shared/slots.ts'
 import { canChange, openContact, toAppointment, toPublic } from '../answers.ts'
 import { availability, slotsAhead } from '../availability.ts'
-import { normalizeEmail } from '../crypto.ts'
 import { eventTypeById, listEventTypes, type EventType } from '../db/agenda.ts'
 import {
   book,
@@ -16,41 +15,31 @@ import {
   type BookingDetails,
 } from '../db/bookings.ts'
 import { hasConsent } from '../db/people.ts'
+import { doorOf, maxFuture, offeredTo, opens, readPrivateLink, type Door } from '../doors.ts'
 import { ApiError } from '../errors.ts'
-import {
-  checkTurnstile,
-  doorOf,
-  ip,
-  limit,
-  opensThrough,
-  readBody,
-  runQueued,
-  type App,
-  type Ctx,
-} from '../http.ts'
-import { currentVisitor } from '../visitor.ts'
-import { phoneSchema } from './access.ts'
+import { checkTurnstile, ip, limit, readBody, runQueued, type App, type Ctx } from '../http.ts'
+import { currentVisitor, type Visitor } from '../visitor.ts'
+import { emailSchema, nameSchema, phoneSchema } from './fields.ts'
 
 const HOUR = 60 * MINUTE
 
 const timeZone = z.string().refine(isTimeZone)
 const token = z.string().max(300)
-const email = z
-  .email()
-  .max(200)
-  .transform((value) => normalizeEmail(value))
-const name = z.string().trim().min(2).max(100)
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
 
 export const publicRoutes = new Hono<App>()
 
 publicRoutes.post('/event-types', async (c) => {
   const body = await readBody(c, z.object({ privateToken: token.optional() }))
-  const door = await doorOf(c, body.privateToken)
-  const types = await listEventTypes(c.get('s').db, c.get('project').id)
-  return c.json({
-    eventTypes: types.filter((type) => opensThrough(type, door)).map(toPublic),
-  })
+  const [visitor, link, all] = await Promise.all([
+    currentVisitor(c),
+    readPrivateLink(c, body.privateToken),
+    listEventTypes(c.get('s').db, c.get('project').id),
+  ])
+  const types = link ? all.filter((type) => type.page === link.page) : all
+  // The page of that link is gone.
+  if (link && types.length === 0) throw new ApiError(403, 'link_expired')
+  return c.json({ eventTypes: offeredTo(visitor, types, link).map(toPublic) })
 })
 
 publicRoutes.post('/slots', async (c) => {
@@ -74,7 +63,7 @@ publicRoutes.post('/slots', async (c) => {
     moving = await managed(c, body.manageToken)
     eventType = await eventTypeById(s.db, moving.event_type_id)
   } else {
-    eventType = await findEventType(c, body.eventType, body.privateToken)
+    eventType = (await findEventType(c, body, await currentVisitor(c))).eventType
   }
 
   return c.json(await slotsAhead(s, eventType, body, moving))
@@ -88,13 +77,13 @@ const BookingSchema = z.object({
   privateToken: token.optional(),
   person: z
     .object({
-      name,
-      email: email.optional(),
+      name: nameSchema,
+      email: emailSchema.optional(),
       phone: phoneSchema.optional(),
     })
     .optional(),
-  minorName: name.optional(),
-  companionEmail: email.optional(),
+  minorName: nameSchema.optional(),
+  companionEmail: emailSchema.optional(),
   consentVersion: z.string().max(40).optional(),
   guardian: z.boolean().optional(),
   turnstileToken: z.string().max(4000).optional(),
@@ -104,9 +93,12 @@ publicRoutes.post('/bookings', async (c) => {
   const body = await readBody(c, BookingSchema)
   const s = c.get('s')
   const project = c.get('project')
-  const { privacy, mail } = project.settings
+  const { privacy, mail, googleOnly } = project.settings
+  const typed = body.person?.email
+  if (googleOnly && typed) throw new ApiError(403, 'google_only')
   // Whoever types an address books as anybody would, even if this browser knows somebody else.
-  const visitor = body.person?.email ? null : await currentVisitor(c)
+  const visitor = typed ? null : await currentVisitor(c)
+  if (googleOnly && !visitor) throw new ApiError(401, 'session_expired')
 
   // The same request, sent again by a bad connection, gets the same answer.
   const before = await bookingOfRequest(s.db, project.id, body.idempotencyKey)
@@ -114,11 +106,10 @@ publicRoutes.post('/bookings', async (c) => {
 
   await limit(c, 'book', ip(c), 20, HOUR)
   if (!visitor) await checkTurnstile(c, body.turnstileToken)
-  const door = await doorOf(c, body.privateToken)
-  if (door === 'private' && !visitor) throw new ApiError(401, 'session_expired')
-  const eventType = await findEventType(c, body.eventType, body.privateToken)
+  const { eventType, door } = await findEventType(c, body, visitor)
+  if (door !== 'public' && !visitor) throw new ApiError(401, 'session_expired')
 
-  const address = visitor?.email ?? body.person?.email
+  const address = visitor?.email ?? typed
   // Only somebody who proved the mailbox is theirs may use, or change, what is stored.
   const known = visitor?.contact ?? null
   const stored = known ? await openContact(c, known) : null
@@ -126,14 +117,22 @@ publicRoutes.post('/bookings', async (c) => {
   const phone = body.person?.phone ?? stored?.phone
   if (!address || !personName || !phone) throw new ApiError(400, 'invalid_body')
 
-  // A guardian answers for a minor each time, not once and for all.
+  // Whether it is for a minor is asked with the first appointment: after it, it is known.
+  const asked = door === 'public' && !eventType.allowCompanion
+  const minorName =
+    body.minorName ?? (asked || eventType.allowCompanion ? undefined : stored?.minorName)
   const consented =
-    known && !body.minorName ? await hasConsent(s.db, known.id, privacy.consentVersion) : false
+    known && !body.minorName
+      ? await hasConsent(s.db, known.id, privacy.consentVersion, minorName !== undefined)
+      : false
   if (body.consentVersion === undefined && !consented) throw new ApiError(400, 'consent_missing')
   if (body.consentVersion !== undefined && body.consentVersion !== privacy.consentVersion) {
     throw new ApiError(409, 'consent_changed')
   }
-  if (body.minorName && (privacy.minors !== 'guardian' || !body.guardian)) {
+  // Whoever authorizes for a minor says each time that they are the guardian. The name may have been
+  // written down by the professional, and then nobody said it before.
+  const asGuardian = minorName !== undefined && body.consentVersion !== undefined
+  if (asGuardian && (privacy.minors !== 'guardian' || !body.guardian)) {
     throw new ApiError(400, 'guardian_missing')
   }
   if (body.companionEmail && !eventType.allowCompanion) throw new ApiError(400, 'invalid_body')
@@ -144,10 +143,14 @@ publicRoutes.post('/bookings', async (c) => {
 
   const id = crypto.randomUUID()
   const contactId = known?.id ?? crypto.randomUUID()
-  const contactData = { name: personName, email: address, phone }
+  const person = { name: personName, email: address, phone }
+  // Whoever never came may have said it by mistake, and answers again.
+  const answersAgain = asked && !known?.came_to.length
+  const theirMinor = body.minorName ?? (answersAgain ? undefined : stored?.minorName)
+  const contactData = { ...person, ...(theirMinor ? { minorName: theirMinor } : {}) }
   const details: BookingDetails = {
-    ...contactData,
-    ...(body.minorName ? { minorName: body.minorName } : {}),
+    ...person,
+    ...(minorName ? { minorName } : {}),
     ...(body.companionEmail && body.companionEmail !== address
       ? { companionEmail: body.companionEmail }
       : {}),
@@ -162,18 +165,20 @@ publicRoutes.post('/bookings', async (c) => {
       id: contactId,
       emailFp: await s.vault.emailFingerprint(project.id, address),
       phoneFp: await s.vault.phoneFingerprint(project.id, phone),
+      googleFp: visitor?.google?.fp ?? null,
       dataEnc: await s.vault.seal('contact', `contact:${contactId}`, contactData),
       update: known !== null,
+      claimed: visitor !== null,
     },
     detailsEnc: await s.vault.seal('booking', `details:${id}`, details),
     clientTimeZone: body.timeZone,
-    privateLinkVersion: door === 'private' ? project.privateLinkVersion : null,
+    privateLinkVersion: door === 'link' ? project.privateLinkVersion : null,
     idempotencyKey: body.idempotencyKey,
     consent:
       body.consentVersion !== undefined
-        ? { version: body.consentVersion, givenAs: body.minorName ? 'guardian' : 'self' }
+        ? { version: body.consentVersion, givenAs: asGuardian ? 'guardian' : 'self' }
         : null,
-    maxFuture: door === 'private' ? project.maxFuturePrivate : project.maxFuturePublic,
+    maxFuture: maxFuture(project, door),
     onLimit: visitor ? 'refuse' : 'hold',
     reminders: mail.reminders,
     now: s.now,
@@ -243,14 +248,17 @@ function checkChange(booking: Booking, eventType: EventType, now: number): void 
 
 async function findEventType(
   c: Ctx,
-  slug: string | undefined,
-  privateToken: string | undefined,
-): Promise<EventType> {
-  const door = await doorOf(c, privateToken)
-  const types = await listEventTypes(c.get('s').db, c.get('project').id)
-  const eventType = types.find((type) => type.slug === slug && opensThrough(type, door))
-  if (!eventType) throw new ApiError(404, 'unknown_event_type')
-  return eventType
+  asked: { eventType?: string | undefined; privateToken?: string | undefined },
+  visitor: Visitor | null,
+): Promise<{ eventType: EventType; door: Door }> {
+  const [types, link] = await Promise.all([
+    listEventTypes(c.get('s').db, c.get('project').id),
+    readPrivateLink(c, asked.privateToken),
+  ])
+  const eventType = types.find((type) => type.slug === asked.eventType)
+  const door = eventType && doorOf(eventType.page, visitor, link)
+  if (!door || !opens(eventType, door)) throw new ApiError(404, 'unknown_event_type')
+  return { eventType, door }
 }
 
 async function answerFor(c: Ctx, booking: Booking, verified: boolean): Promise<BookingAnswer> {

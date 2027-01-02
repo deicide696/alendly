@@ -1,7 +1,9 @@
 import type { MyAppointment } from '../../shared/api.ts'
+import { project } from '../project.ts'
 import { Title } from '../ui/controls.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { AppointmentCard } from './AppointmentCard.tsx'
+import { offeredIn, withRoom } from './pages.ts'
 import { Leave, RememberMe } from './ThisDevice.tsx'
 import { useVisitor } from './visitor.ts'
 
@@ -10,13 +12,17 @@ export function MyAppointments() {
   if (!visitor.me) {
     return (
       <SignIn title="Tus citas" onDone={visitor.signedIn}>
-        <p>Entra con el correo o el celular con el que reservaste.</p>
+        <p>
+          {project.settings.googleOnly
+            ? 'Entra con la cuenta de Google con la que reservaste.'
+            : 'Entra con el correo o el celular con el que reservaste.'}
+        </p>
       </SignIn>
     )
   }
-  const { appointments, emailHint, person, remembered, canBook } = visitor.me
-  // Whoever came through the private link books again through it.
-  const again = appointments[0]?.bookAgain ?? '/'
+  const { me } = visitor
+  const { appointments, emailHint, person, remembered } = me
+  const canBook = withRoom(offeredIn('', me.eventTypes, me), me, 'public').length > 0
   return (
     <section class="card narrow">
       <Title>Tus citas</Title>
@@ -25,9 +31,9 @@ export function MyAppointments() {
       ) : (
         <AppointmentList appointments={appointments} />
       )}
-      {canBook[again === '/' ? 'public' : 'private'] ? (
+      {canBook ? (
         <p class="actions">
-          <a class="button secondary" href={again}>
+          <a class="button secondary" href="/">
             Reservar otra cita
           </a>
         </p>

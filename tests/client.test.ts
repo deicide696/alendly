@@ -9,6 +9,8 @@ import {
   signInClient,
   signInHost,
   type World,
+  privateToken,
+  tokenIn,
 } from './harness.ts'
 
 const EMAIL = 'marta@example.com'
@@ -18,11 +20,6 @@ let w: World
 beforeEach(async () => {
   w = await createWorld()
 })
-
-async function privateToken(): Promise<string> {
-  const { body } = await w.api('/api/panel/state', undefined, { headers: await signInHost(w) })
-  return body.privateUrl.split('#')[1]
-}
 
 describe('the link in the e-mail', () => {
   test('shows the appointment, moves it and cancels it', async () => {
@@ -77,8 +74,14 @@ describe('the link in the e-mail', () => {
       expect((await w.api('/api/manage', { token: fake })).status).toBe(404)
     }
     expect(
-      (await w.api('/api/slots', { month: '2027-01', timeZone: 'UTC', privateToken: token }))
-        .status,
+      (
+        await w.api('/api/slots', {
+          eventType: 'seguimiento',
+          month: '2027-01',
+          timeZone: 'UTC',
+          privateToken: token,
+        })
+      ).status,
     ).toBe(403)
   })
 
@@ -108,7 +111,7 @@ describe('the link in the e-mail', () => {
 describe('coming back', () => {
   test('by the private link, with a code and without typing anything again', async () => {
     await bookAsNew(w)
-    const door = await privateToken()
+    const door = await privateToken(w)
     const types = await w.api('/api/event-types', { privateToken: door })
     expect(types.body.eventTypes.map((t: { slug: string }) => t.slug)).toEqual([
       'seguimiento',
@@ -153,7 +156,7 @@ describe('coming back', () => {
   })
 
   test('up to four appointments ahead, and then it says why not', async () => {
-    const door = await privateToken()
+    const door = await privateToken(w)
     const headers = await signInClient(w, EMAIL)
     const book = (day: number, extra: object = {}) =>
       w.api(
@@ -174,7 +177,7 @@ describe('coming back', () => {
   })
 
   test('who types another address is somebody else, whoever this browser knows', async () => {
-    const door = await privateToken()
+    const door = await privateToken(w)
     const headers = await signInClient(w, EMAIL)
     const person = { name: 'Otra', email: 'otra@example.com', phone: '3000000002' }
     const typed = await w.api('/api/bookings', bookingBody({ person }), { headers })
@@ -185,7 +188,7 @@ describe('coming back', () => {
   })
 
   test('whoever came through it books again through it, and never learns the new one', async () => {
-    const door = await privateToken()
+    const door = await privateToken(w)
     const headers = await signInClient(w, EMAIL)
     const { body } = await w.api(
       '/api/bookings',
@@ -198,7 +201,7 @@ describe('coming back', () => {
     )
     expect(body.appointment.bookAgain).toBe(`/privado#${door}`)
     await w.api('/api/panel/private-link', {}, { headers: await signInHost(w) })
-    expect(await privateToken()).not.toBe(door)
+    expect(await privateToken(w)).not.toBe(door)
     await w.api('/api/manage/cancel', { token: body.appointment.token })
     const mail = w.fake.mails.findLast((m) => m.to === EMAIL)!
     expect(mail.subject).toMatch(/^Cita cancelada/)
@@ -206,13 +209,13 @@ describe('coming back', () => {
   })
 
   test('a new private link closes the old one', async () => {
-    const door = await privateToken()
+    const door = await privateToken(w)
     const headers = await signInHost(w)
     const { body } = await w.api('/api/panel/private-link', {}, { headers })
     expect((await w.api('/api/event-types', { privateToken: door })).body.error).toBe(
       'link_expired',
     )
-    const fresh = body.privateUrl.split('#')[1]
+    const fresh = tokenIn(body)
     expect((await w.api('/api/event-types', { privateToken: fresh })).status).toBe(200)
   })
 

@@ -22,7 +22,17 @@ export interface FakeEvent {
   hangoutLink?: string
 }
 
+/** What a calendar lists besides the appointments, as Google writes it. */
+export interface FakeItem {
+  id: string
+  start: { dateTime?: string; date?: string }
+  end: { dateTime?: string; date?: string }
+  [more: string]: unknown
+}
+
 interface Account {
+  /** Their code, when it is not said. */
+  sub?: string
   email: string
   email_verified: boolean
   name: string
@@ -37,6 +47,8 @@ export class FakeServices {
   readonly events = new Map<string, FakeEvent>()
   /** Things of the host that are in their calendar and are not appointments. */
   busy: { start: string; end: string }[] = []
+  /** What each calendar lists, by its id or `primary`; `null` for one the host may not read. */
+  listed: Record<string, FakeItem[] | null> = {}
   /** How many times Google wrote to the guests. */
   invitations = 0
   revoked = false
@@ -55,6 +67,25 @@ export class FakeServices {
       email: 'marta@example.com',
       email_verified: true,
       name: 'Marta Nuñez Prueba',
+      hd: 'example.com',
+    },
+    // They came before the agenda.
+    ines: {
+      email: 'ines@example.com',
+      email_verified: true,
+      name: 'Inés Prueba',
+      hd: 'example.com',
+    },
+    hugo: {
+      email: 'hugo@example.com',
+      email_verified: true,
+      name: 'Hugo Prueba',
+      hd: 'example.com',
+    },
+    ana: {
+      email: 'ana@example.com',
+      email_verified: true,
+      name: 'Ana Prueba',
       hd: 'example.com',
     },
     // A Google account over a mailbox that is not of Google.
@@ -78,23 +109,26 @@ export class FakeServices {
       })
     }
     if (path.endsWith('/freeBusy')) return this.#freeBusy(init)
-    const event = path.match(/\/calendars\/[^/]+\/events(?:\/([^/]+))?$/)
-    if (event) return this.#event(event[1], init)
+    const event = path.match(/\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/)
+    if (event && !event[2] && (init.method ?? 'GET') === 'GET') {
+      return this.#list(decodeURIComponent(event[1]!), url.searchParams)
+    }
+    if (event) return this.#event(event[2], init)
     return json({ error: 'unknown call to the fake services' }, 404)
   }
 
   #mail(init: RequestInit): Response {
     if (this.failing.mail) return json({ error: 'fake' }, this.failing.mail)
     const id = new Headers(init.headers).get('idempotency-key') ?? ''
-    if (!this.mails.some((mail) => mail.id === id)) {
-      const body = JSON.parse(String(init.body)) as {
-        to: string[]
-        subject: string
-        text: string
-        html: string
-      }
-      this.mails.push({ ...body, to: body.to[0]!, id })
+    const body = JSON.parse(String(init.body)) as {
+      to: string[]
+      subject: string
+      text: string
+      html: string
     }
+    const sent = this.mails.find((mail) => mail.id === id)
+    if (sent && sent.html !== body.html) return json({ name: 'invalid_idempotent_request' }, 409)
+    if (!sent) this.mails.push({ ...body, to: body.to[0]!, id })
     return json({ id })
   }
 
@@ -102,9 +136,10 @@ export class FakeServices {
     const body = new URLSearchParams(String(init.body))
     if (this.revoked) return json({ error: 'invalid_grant' }, 400)
     if (body.get('grant_type') === 'refresh_token') return json({ access_token: 'fake-access' })
-    const account = this.accounts[body.get('code') ?? '']
+    const code = body.get('code') ?? ''
+    const account = this.accounts[code]
     if (!account) return json({ error: 'invalid_grant' }, 400)
-    const claims = Buffer.from(JSON.stringify(account)).toString('base64url')
+    const claims = Buffer.from(JSON.stringify({ sub: code, ...account })).toString('base64url')
     return json({
       access_token: 'fake-access',
       refresh_token: 'fake-refresh',
@@ -129,6 +164,25 @@ export class FakeServices {
       calendars: Object.fromEntries(
         body.items.map(({ id }, i) => [id, { busy: i === 0 ? all : [] }]),
       ),
+    })
+  }
+
+  /** One at a time, as Google may answer less than it was asked for. */
+  #list(calendar: string, query: URLSearchParams): Response {
+    const main = ['primary', 'profesional@example.com'].includes(calendar)
+    const listed = this.listed[main ? 'primary' : calendar]
+    if (listed === null) return json({ error: 'forbidden' }, 403)
+    const when = (time: FakeItem['start']) => time.dateTime ?? `${time.date}T05:00:00.000Z`
+    const items = [...(listed ?? []), ...(main ? this.events.values() : [])].filter(
+      (item) =>
+        when(item.end) > query.get('timeMin')! &&
+        when(item.start) < query.get('timeMax')! &&
+        item.status !== 'cancelled',
+    )
+    const page = Number(query.get('pageToken') ?? 0)
+    return json({
+      items: items.slice(page, page + 1),
+      ...(page + 1 < items.length && { nextPageToken: String(page + 1) }),
     })
   }
 

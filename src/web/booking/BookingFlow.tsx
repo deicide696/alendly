@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { BookingAnswer, PublicEventType, SlotsAnswer } from '../../shared/api.ts'
-import { call } from '../api.ts'
+import { call, codeOf } from '../api.ts'
 import { dropPersonFromGoogle, personFromGoogle } from '../google.ts'
 import { myTimeZone, project, whatsappUrl, whatsappWords } from '../project.ts'
 import { Back, Loading, LoadFailed, Title, useLoad } from '../ui/controls.tsx'
-import { GoogleButton, googleWorksHere } from '../ui/GoogleButton.tsx'
+import { GoogleButton, GoogleDoor, googleWorksHere } from '../ui/GoogleButton.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
 import { useSearch } from '../url.ts'
@@ -13,6 +13,7 @@ import { AppointmentCard, Summary } from './AppointmentCard.tsx'
 import { BeenHere, UsualTime } from './BackAgain.tsx'
 import { DetailsForm, emptyForm } from './DetailsForm.tsx'
 import { AppointmentList } from './MyAppointments.tsx'
+import { inPage, offeredIn, withRoom } from './pages.ts'
 import { RememberMe } from './ThisDevice.tsx'
 import type { Visitor } from './visitor.ts'
 
@@ -26,12 +27,15 @@ interface Result {
 
 /** What and when on one page, and who comes on the next. The same for both doors. */
 export function BookingFlow({
+  page = '',
   title,
   intro,
   after,
   privateToken,
   visitor,
 }: {
+  /** With the private link, the link says it. */
+  page?: string
   title: string
   intro: ComponentChildren
   /** Who the person is going to meet. */
@@ -46,14 +50,19 @@ export function BookingFlow({
   /** The last hour they touched, so that going back shows its day again. */
   const [picked, setPicked] = useState(() => Number(search.get('hora')) || null)
   const { me } = visitor
-  const types = useLoad(
+  const ofLink = useLoad(
     (signal) =>
       call<{ eventTypes: PublicEventType[] }>('/event-types', { privateToken }, { signal }),
-    // Whoever comes back may see others.
-    [privateToken, me !== null],
-    // The public ones came with the page.
-    privateToken || !project.eventTypes ? undefined : { eventTypes: project.eventTypes },
+    [privateToken],
+    privateToken ? undefined : { eventTypes: [] },
   )
+  // Without the link, they came with the page or with the person.
+  const offered = privateToken
+    ? ofLink.data?.eventTypes
+    : offeredIn(page, me?.eventTypes ?? project.eventTypes ?? [], me)
+  const eventTypes = offered && withRoom(offered, me, privateToken ? 'private' : 'public')
+  /** Free hours of the kind they usually book. `null` until the first ones arrive. */
+  const [free, setFree] = useState<number[] | null>(null)
 
   const entering = search.has('entrar')
   useEffect(() => {
@@ -61,6 +70,9 @@ export function BookingFlow({
   }, [entering, me])
   useEffect(() => {
     if (me?.googleName && !me.person) setForm((now) => ({ ...now, name: me.googleName! }))
+    // They canceled the first one, and book it again.
+    const minorName = me?.person?.minorName
+    if (minorName) setForm((now) => ({ ...now, forMinor: true, minorName }))
   }, [me])
 
   const done = search.has('listo')
@@ -80,16 +92,20 @@ export function BookingFlow({
     if (lost) location.replace('/citas')
   }, [lost])
 
-  const asked = types.data?.eventTypes.find((type) => type.slug === search.get('tipo'))
+  const inAddress = search.get('tipo')
+  const asked =
+    eventTypes?.find((type) => type.slug === inAddress) ??
+    // Whoever chose as a new client, and turns out to have come before, goes on with that hour.
+    (me && eventTypes?.find((type) => type.page === pageOfNew(inAddress)))
   // "No soy yo" may leave the hour of an appointment that only that person could book.
-  const stale = types.data !== undefined && !me && !asked && search.has('hora')
+  const stale = eventTypes !== undefined && !asked && search.has('hora')
   useEffect(() => {
     if (stale) go({ tipo: null, hora: null }, { replace: true })
   }, [stale])
 
   if (lost) return <Loading />
   if (done) return <Done result={result} remembered={me?.remembered === true} />
-  if (entering && !me) {
+  if (entering && !me && !project.settings.googleOnly) {
     return (
       <SignIn
         title="Ingresa con un código"
@@ -99,11 +115,10 @@ export function BookingFlow({
       />
     )
   }
-  if (types.error) return <LoadFailed error={types.error} retry={types.reload} />
-  if (!types.data) return <Loading />
+  if (ofLink.error) return <LoadFailed error={ofLink.error} retry={ofLink.reload} />
+  if (!offered || !eventTypes) return <Loading />
 
-  const { eventTypes } = types.data
-  if (eventTypes.length === 0) {
+  if (offered.length === 0) {
     return (
       <section class="card narrow">
         <Title>{title}</Title>
@@ -111,7 +126,7 @@ export function BookingFlow({
       </section>
     )
   }
-  if (me && !me.canBook[privateToken ? 'private' : 'public']) {
+  if (me && eventTypes.length === 0) {
     return (
       <section class="card narrow">
         <Title>{title}</Title>
@@ -122,10 +137,31 @@ export function BookingFlow({
       </section>
     )
   }
-  const usualType = eventTypes.find((type) => type.slug === me?.usual?.eventType)
+  const usual = inPage(me, eventTypes[0]!.page)?.usual
+  const usualType = eventTypes.find((type) => type.slug === usual?.eventType)
   const eventType = asked ?? usualType ?? eventTypes[0]!
-  // Whoever chose as a new client and then said who they are goes on with the hour they chose.
-  const startsAt = (asked || me) && Number(search.get('hora'))
+  const startsAt = asked && Number(search.get('hora'))
+
+  const usualTimes = free && (usual?.times.filter((at) => free.includes(at)) ?? [])
+  const keepFree = (more: number[]) => {
+    if (!usualType) return
+    setFree((known) => [...(known ?? []), ...(eventType === usualType ? more : [])])
+  }
+  const loadSlots = async (month: string, zone: string, signal: AbortSignal) => {
+    try {
+      const answer = await call<SlotsAnswer>(
+        '/slots',
+        { eventType: eventType.slug, month, timeZone: zone, privateToken },
+        { signal },
+      )
+      keepFree(Object.values(answer.days).flat())
+      return answer
+    } catch (error) {
+      if (codeOf(error) === 'session_expired') visitor.expired()
+      if (!signal.aborted) keepFree([])
+      throw error
+    }
+  }
 
   if (!startsAt) {
     return (
@@ -133,11 +169,12 @@ export function BookingFlow({
         <Title>{title}</Title>
         {intro}
         {!me && <BeenHere onCode={() => go({ entrar: '1' })} />}
-        {usualType && (
+        {usual && usualType && usualTimes?.length !== 0 && (
           <>
             <UsualTime
               eventType={usualType}
-              times={me!.usual!.times}
+              next={usual.times[0]!}
+              times={usualTimes}
               timeZone={timeZone}
               onPick={(at) => go({ tipo: usualType.slug, hora: String(at) })}
             />
@@ -147,18 +184,12 @@ export function BookingFlow({
         <EventTypes
           eventTypes={eventTypes}
           chosen={eventType}
-          described={!me?.person}
+          described={!inPage(me, eventType.page)?.came}
           onChoose={(slug) => go({ tipo: slug }, { replace: true, stay: true })}
         />
         <SlotPicker
-          key={eventType.slug}
-          load={(month, zone, signal) =>
-            call<SlotsAnswer>(
-              '/slots',
-              { eventType: eventType.slug, month, timeZone: zone, privateToken },
-              { signal },
-            )
-          }
+          key={`${eventType.slug} ${me !== null}`}
+          load={loadSlots}
           maxDaysAhead={eventType.maxDaysAhead}
           timeZone={timeZone}
           onTimeZone={setTimeZone}
@@ -173,7 +204,29 @@ export function BookingFlow({
     )
   }
 
-  const chooseAgain = () => go({ hora: null }, { replace: true })
+  const chooseAgain = () => {
+    setFree((known) => known && known.filter((at) => at !== startsAt))
+    go({ hora: null }, { replace: true })
+  }
+  if (!me && project.settings.googleOnly) {
+    const whatsapp = whatsappUrl()
+    return (
+      <section class="card narrow">
+        <Back onClick={() => go({ hora: null })} />
+        <Title key="door">Entra para reservar</Title>
+        <Summary eventType={eventType} startsAt={startsAt} timeZone={timeZone} />
+        <GoogleDoor who="client" />
+        {whatsapp && (
+          <p class="facts">
+            ¿No usas Google?{' '}
+            <a href={whatsapp} target="_blank" rel="noreferrer">
+              {project.settings.support.whatsappLabel}
+            </a>
+          </p>
+        )}
+      </section>
+    )
+  }
   return (
     <section class="card narrow">
       <Back onClick={() => go({ hora: null })} />
@@ -197,6 +250,10 @@ export function BookingFlow({
       />
     </section>
   )
+}
+
+function pageOfNew(slug: string | null): string | undefined {
+  return project.eventTypes?.find((type) => type.slug === slug)?.page
 }
 
 /** One is always chosen, so the hours are there from the start. */

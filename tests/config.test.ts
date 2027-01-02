@@ -52,6 +52,7 @@ test('says what to correct and where', () => {
   expect(
     wrong((c) => (c.settings.whatNext = { otra: { title: 'Lo que sigue', steps: ['Uno'] } })),
   ).toContain('no hay un tipo de cita')
+  expect(wrong((c) => (c.initial.eventTypes[1].page = 'citas'))).toContain('ya la usa la agenda')
   expect(wrong((c) => (c.settings.brand.logo = 'otro.svg'))).toContain('otro.svg')
   expect(wrong((c) => (c.settings.brand.logo = 'logo.exe'))).toContain('solo se admiten')
   expect(wrong((c) => (c.initial.host.timeZone = 'Bogota'))).toContain('zona horaria')

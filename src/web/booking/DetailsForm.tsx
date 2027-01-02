@@ -6,6 +6,7 @@ import { isEmail, isPhone, PHONE_ERROR } from '../ui/contact.ts'
 import { Button, Check, Field, Notice, useAction, useProblems } from '../ui/controls.tsx'
 import { useTurnstile } from '../ui/turnstile.tsx'
 import { meantEmail } from './typo.ts'
+import { inPage } from './pages.ts'
 import type { Visitor } from './visitor.ts'
 
 export const emptyForm = {
@@ -53,9 +54,16 @@ export function DetailsForm({
   const known = me?.person ?? null
   // What a visitor changes of what is already known. `null` while they only confirm it.
   const [changes, setChanges] = useState<{ name: string; phone: string } | null>(null)
+  // The professional may have added them without it.
+  const lacksPhone = known !== null && !known.phoneHint && !changes
   // Two people who book for themselves do not book for a minor.
-  const minors = privacy.minors === 'guardian' && !eventType.allowCompanion
+  const mayBeMinor = privacy.minors === 'guardian' && !eventType.allowCompanion
+  // Asked the first time. After that, Alendly or the professional already knows.
+  const first = !privateToken && !inPage(me, eventType.page)?.came
+  const minors = mayBeMinor && first
   const forMinor = minors && form.forMinor
+  // The professional wrote the name of the minor: nobody has said yet who answers for them.
+  const unsaid = mayBeMinor && !first && me?.needsConsent ? known?.minorName : null
   const companionEmail = eventType.allowCompanion ? form.companionEmail.trim() : ''
   const asksConsent = !me || me.needsConsent || forMinor
   const request: Omit<BookingRequest, 'idempotencyKey' | 'turnstileToken'> = {
@@ -66,11 +74,14 @@ export function DetailsForm({
     person: known
       ? changes
         ? { name: changes.name, ...(changes.phone ? { phone: changes.phone } : {}) }
-        : undefined
+        : lacksPhone
+          ? { name: known.name, phone: form.phone }
+          : undefined
       : me
         ? { name: form.name, phone: form.phone }
         : { name: form.name, phone: form.phone, email: form.email },
     ...(forMinor ? { minorName: form.minorName, guardian: form.guardian } : {}),
+    ...(unsaid ? { guardian: form.guardian } : {}),
     ...(companionEmail ? { companionEmail } : {}),
     ...(asksConsent && form.consent ? { consentVersion: privacy.consentVersion } : {}),
   }
@@ -82,11 +93,14 @@ export function DetailsForm({
     name: name !== undefined && name.trim().length < 2 && 'Escribe tu nombre.',
     email: !me && !isEmail(form.email) && 'Escribe tu correo completo, como ana@correo.com.',
     meant: !me && meant,
-    phone: known
-      ? changes?.phone && !isPhone(changes.phone) && PHONE_ERROR
-      : !isPhone(form.phone) && PHONE_ERROR,
+    phone:
+      known && !lacksPhone
+        ? (changes?.phone || (changes && !known.phoneHint)) &&
+          !isPhone(changes!.phone) &&
+          PHONE_ERROR
+        : !isPhone(form.phone) && PHONE_ERROR,
     minorName: forMinor && form.minorName.trim().length < 2 && 'Escribe el nombre del menor.',
-    guardian: forMinor && !form.guardian && 'Marca esta casilla para reservar.',
+    guardian: (forMinor || unsaid) && !form.guardian && 'Marca esta casilla para reservar.',
     companion:
       companionEmail &&
       (isEmail(companionEmail)
@@ -96,7 +110,7 @@ export function DetailsForm({
         : 'Escribe el correo completo, o deja esto vacío.'),
     consent: asksConsent && !form.consent && 'Marca esta casilla para reservar.',
   }
-  const say = (problem: string | false | undefined) => problems.say(problem || null)
+  const say = (problem: string | false | null | undefined) => problems.say(problem)
 
   const submit = () =>
     run(async () => {
@@ -118,7 +132,8 @@ export function DetailsForm({
         <div class="known">
           {known && !changes && <strong>{known.name}</strong>}
           <span>{me.emailHint}</span>
-          {known && !changes && <span>Celular {known.phoneHint}</span>}
+          {known?.phoneHint && !changes && <span>Celular {known.phoneHint}</span>}
+          {known?.minorName && mayBeMinor && !first && <span>Cita para {known.minorName}</span>}
           <p class="actions">
             {known && !changes && (
               <Button kind="link" onClick={() => setChanges({ name: known.name, phone: '' })}>
@@ -126,7 +141,7 @@ export function DetailsForm({
               </Button>
             )}
             <Button kind="link" onClick={() => void run(() => visitor.forget())}>
-              {known ? 'No soy yo' : 'Usar otro correo'}
+              {known ? 'No soy yo' : 'Usar otra cuenta'}
             </Button>
           </p>
         </div>
@@ -145,7 +160,7 @@ export function DetailsForm({
           />
           <Field
             label="Tu celular"
-            hint={`Vacío, seguimos con el ${known.phoneHint}.`}
+            hint={known.phoneHint && `Vacío, seguimos con el ${known.phoneHint}.`}
             type="tel"
             value={changes.phone}
             onValue={(phone) => setChanges({ ...changes, phone })}
@@ -153,6 +168,17 @@ export function DetailsForm({
             autoComplete="tel"
           />
         </>
+      )}
+      {lacksPhone && (
+        <Field
+          label="Tu celular"
+          type="tel"
+          value={form.phone}
+          onValue={(phone) => set({ phone })}
+          error={say(wrong.phone || undefined)}
+          autoComplete="tel"
+          required
+        />
       )}
       {!known && (
         <>
@@ -207,7 +233,7 @@ export function DetailsForm({
 
       {minors && (
         <Check checked={form.forMinor} onValue={(forMinor) => set({ forMinor })}>
-          La cita es para un menor de edad
+          La primera cita es para un menor de edad
         </Check>
       )}
       {forMinor && (
@@ -251,6 +277,16 @@ export function DetailsForm({
               Política de privacidad
             </a>
           </p>
+          {unsaid && (
+            <Check
+              checked={form.guardian}
+              onValue={(guardian) => set({ guardian })}
+              error={say(wrong.guardian)}
+              required
+            >
+              Soy madre, padre o representante legal de {unsaid} y autorizo el uso de sus datos
+            </Check>
+          )}
           <Check
             checked={form.consent}
             onValue={(consent) => set({ consent })}

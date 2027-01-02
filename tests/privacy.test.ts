@@ -52,7 +52,7 @@ test('nor do the logs, when everything fails', async () => {
   expect(lines.join('\n')).not.toMatch(/marta|300 000|meet\.google|@/i)
 })
 
-test('what leaves for a mailbox or a calendar never says what the appointment is about', async () => {
+test('what the client receives never says what the appointment is about', async () => {
   const token = await bookAsNew(w)
   await w.api('/api/manage/move', { token, startsAt: friday('08:00') })
   await w.pass(friday('08:00') - 1440 * MIN - w.clock.now)
@@ -66,16 +66,22 @@ test('what leaves for a mailbox or a calendar never says what the appointment is
     { headers: await signInHost(w) },
   )
   await w.api('/api/access/code', { to: person.email })
+  const ofHost = (m: { to: string }) => m.to === 'profesional@example.com'
   const texts = [
-    ...w.fake.mails.map((m) => `${m.subject} ${m.text} ${m.html}`),
+    ...w.fake.mails.filter((m) => !ofHost(m)).map((m) => `${m.subject} ${m.text} ${m.html}`),
     ...[...w.fake.events.values()].map((e) => `${e.summary} ${e.description}`),
   ]
-  expect(texts.length).toBeGreaterThan(8)
+  expect(texts.length).toBeGreaterThan(6)
   for (const text of texts)
     expect(text).not.toMatch(/asesor|primera cita|seguimiento|psic|terapia/i)
-  // The host reads the name in the panel, not in the e-mail.
-  const toHost = w.fake.mails.filter((m) => m.to === 'profesional@example.com')
-  expect(toHost.map((m) => m.text).join()).not.toContain('Marta')
+  // The host does read who comes, and only once the e-mail is open.
+  const toHost = w.fake.mails.filter(ofHost)
+  expect(toHost).toHaveLength(2)
+  for (const { subject, text, html } of toHost) {
+    const preview = html.match(/opacity:0">(.*?)<\/div>/)![1]
+    expect(`${subject} ${preview}`).not.toMatch(/marta|asesor|primera cita|seguimiento/i)
+    expect(text).toContain('Marta')
+  }
 })
 
 test('twelve months after the last appointment, who came is erased', async () => {

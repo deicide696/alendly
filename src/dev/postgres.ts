@@ -17,7 +17,7 @@ export interface LocalPostgres {
 export const PASSWORD = 'local'
 
 /** The superuser of the server, which in Supabase nobody but them can use. */
-const ADMIN = 'supabase_admin'
+export const ADMIN = 'supabase_admin'
 
 /**
  * A real Postgres on this computer, of the version Supabase runs, without installing anything. With
