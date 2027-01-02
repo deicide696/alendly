@@ -1,5 +1,5 @@
 /**
- * A Google and a Resend of our own, in memory: `pnpm dev` and the tests run the whole product
+ * A Google and a Resend of our own, in memory: `alendly dev` and the tests run the whole product
  * without an account anywhere. They answer what the real ones answer to the calls Alendly makes.
  */
 
@@ -119,7 +119,9 @@ export class FakeServices {
 
   #mail(init: RequestInit): Response {
     if (this.failing.mail) return json({ error: 'fake' }, this.failing.mail)
-    const id = new Headers(init.headers).get('idempotency-key') ?? ''
+    const headers = new Headers(init.headers)
+    if (!headers.has('user-agent')) return json({ error: 1010 }, 403)
+    const id = headers.get('idempotency-key') ?? ''
     const body = JSON.parse(String(init.body)) as {
       to: string[]
       subject: string

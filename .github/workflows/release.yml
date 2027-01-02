@@ -1,0 +1,49 @@
+# A tag with the number of package.json becomes a release that anybody can install.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: The tag, the version and its notes say the same
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          test "$VERSION" = "$(node -p 'require("./package.json").version')"
+          awk -v title="## $VERSION" '$0 == title { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          test -s notes.md
+          cat >> notes.md <<END
+          ## Instalarla
+
+          \`\`\`sh
+          npm install https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/alendly-$VERSION.tgz
+          npx alendly init
+          \`\`\`
+
+          Los pasos: https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/instalacion.md
+          END
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm test:package
+      - run: npm pack
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF_NAME" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "$GITHUB_REF_NAME" alendly-*.tgz --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag "$kind"

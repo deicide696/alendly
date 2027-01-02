@@ -3,8 +3,9 @@ dist/
 .wrangler/
 .dev.vars*
 .env*
+.alendly/
 .dev/
-wrangler.local.jsonc
+*.tgz
 test-results/
 playwright-report/
 *.log

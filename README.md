@@ -4,7 +4,14 @@ Agenda de citas de código abierto para profesionales que atienden por videollam
 
 Corre en un Worker de Cloudflare con una base de datos de Supabase. Para un consultorio alcanza el plan gratuito de los dos, y pasar al Pro de Supabase no cambia nada del código.
 
-> Está en construcción. Todavía no hay una versión publicada.
+```sh
+npm install https://github.com/deicide696/alendly/releases/download/v0.1.0-rc.1/alendly-0.1.0-rc.1.tgz
+npx alendly init     # los archivos de una agenda de ejemplo
+npx alendly dev      # abierta en tu computador, sin ninguna cuenta
+npx alendly deploy   # publicada en tu dirección
+```
+
+Se instala en un proyecto tuyo, que guarda solo tu marca, tus textos y tu dirección. Empieza por la [instalación](docs/instalacion.md).
 
 ## Qué hace
 
@@ -27,7 +34,13 @@ Está hecha para consultas donde saber quién va ya es delicado.
 - Cada autorización guarda la versión del texto, la fecha y quién la dio. Los datos se borran solos después de 12 meses sin citas, o de los que decidas.
 - No pregunta el motivo de la consulta y no tiene rastreadores.
 
-## Probarla en tu computador
+## Usarla
+
+- [Instalación](docs/instalacion.md): de la carpeta vacía a la agenda publicada en tus cuentas.
+- [Configuración](docs/configuracion.md): marca, textos, tipos de cita y privacidad.
+- [Arquitectura](docs/arquitectura.md): módulos, tablas, rutas y decisiones.
+
+## Cambiar su código
 
 Necesitas Node 22.19 o más nuevo y pnpm 10. No hace falta ninguna cuenta ni instalar una base de datos: Google y el correo son simulados, y el Postgres local viene con el proyecto.
 
@@ -45,15 +58,12 @@ pnpm dev
 `pnpm dev --fresh` empieza con la base vacía. `pnpm dev otra/alendly.json` usa otra configuración.
 
 ```sh
-pnpm test        # motor, API y privacidad, contra un Postgres local
-pnpm test:e2e    # los recorridos completos en un navegador
+pnpm test                        # motor, API y privacidad, contra un Postgres local
+pnpm test:e2e                    # los recorridos completos en un navegador
+pnpm build && pnpm test:package  # el paquete, instalado y publicado desde otro proyecto
 ```
 
-## Usarla
-
-- [Instalación](docs/instalacion.md): publicarla en tus cuentas de Cloudflare y Supabase.
-- [Configuración](docs/configuracion.md): marca, textos, tipos de cita y privacidad.
-- [Arquitectura](docs/arquitectura.md): módulos, tablas, rutas y decisiones.
+Para sacar una versión, cambia el número en `package.json` y en las direcciones de `README.md` y `docs/instalacion.md`, escribe qué trae en `CHANGELOG.md` y pon en `main` una etiqueta con ese número, como `v0.1.0`. GitHub prueba el paquete y lo publica.
 
 ## Licencia
 

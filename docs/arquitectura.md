@@ -20,7 +20,10 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 | `src/worker/crypto.ts`      | Cifrado, huellas de correo, códigos y enlaces firmados                                                                                                |
 | `src/web`                   | Página de reserva, mis citas y panel, en Preact                                                                                                       |
 | `src/dev`                   | Google y Resend simulados, y un Postgres local, para trabajar y probar sin cuentas                                                                    |
-| `scripts`                   | `dev.ts`, `migrate.ts`, `apply-config.ts`, `backup.ts` y `new-secrets.ts`                                                                             |
+| `src/config`                | Leer, revisar y cargar la configuración, y preparar la base                                                                                           |
+| `src/cli`                   | El comando `alendly`: probar la agenda, publicarla y revisarla                                                                                        |
+| `template`                  | Lo que `alendly init` deja en el proyecto de quien la usa                                                                                             |
+| `scripts`                   | Armar el paquete y probarlo desde otro proyecto                                                                                                       |
 | `tests`, `e2e`              | Pruebas contra un Postgres de verdad, y recorridos en un navegador                                                                                    |
 | `config/ejemplo`            | Un profesional ficticio                                                                                                                               |
 | `migrations`                | El esquema de la base                                                                                                                                 |
@@ -41,6 +44,7 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 | `access_codes`                     | Códigos de un solo uso, sin guardar el código                                                                                                                                                                                                      |
 | `jobs`                             | Tareas pendientes, solo con identificadores                                                                                                                                                                                                        |
 | `rate_limits`                      | Intentos por dirección o por correo, bajo una huella                                                                                                                                                                                               |
+| `installation`                     | Una huella de `ALENDLY_SECRET`, para no publicar nunca con otro                                                                                                                                                                                    |
 
 ## Rutas
 
@@ -103,3 +107,7 @@ Páginas: `/` (nuevos, y quienes ya vinieron), `/<page>` (lo mismo, para otro se
     - No pide la descripción de ningún evento ni quién más va. De lo que el profesional marcó como privado, y de un calendario que no es suyo, el aviso dice solo la hora.
     - Si Google no responde, el aviso sale sin esa parte. Un día a medias parecería un día libre.
     - Lo que sale en un correo ya no lo borra Alendly: queda en el buzón del profesional y en Resend, y la política de privacidad del cliente debe decirlo.
+26. **Se usa como un paquete, no como una copia.** Quien tiene una agenda guarda dos archivos, `alendly.json` y `deploy.json`, y una versión de Alendly. Nadie tiene que tocar el código ni conocer Wrangler: su configuración la escribe Alendly en cada publicación, así que una versión nueva trae lo que necesita.
+27. **Un solo comando, que se puede repetir.** `alendly deploy` no recuerda nada entre una vez y otra: mira lo que hay y lo deja como debe estar. Por eso corre igual la primera vez, en un computador o en GitHub, y después de un error basta repetirlo.
+28. **Publicar no quita nada ajeno.** Cloudflare entrega una dirección sin preguntar, así que Alendly revisa antes que esté libre o que ya sea de esa agenda. Y si `ALENDLY_SECRET` no es el que cifró la base, se detiene: lo guardado no se podría volver a abrir.
+29. **Nadie inventa ni guarda la clave del Worker.** La del rol `alendly_worker` sale de `ALENDLY_SECRET`, y Postgres recibe solo su verificador, para que no quede en sus registros.
