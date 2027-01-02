@@ -38,7 +38,11 @@ export async function startPostgres(directory: string, keep: boolean): Promise<L
     createPostgresUser: process.getuid?.() === 0,
     autoRehydrateSymlinks: true,
     initdbFlags: ['--encoding=UTF8', '--locale=C'],
-    postgresFlags: ['-c', 'max_connections=400', '-c', 'listen_addresses=127.0.0.1'],
+    postgresFlags: [
+      ...['-c', 'max_connections=400', '-c', 'listen_addresses=127.0.0.1'],
+      // It may be cleaning a database that a test drops, and only the superuser can stop it.
+      ...(keep ? [] : ['-c', 'autovacuum=off']),
+    ],
     onLog: () => undefined,
   })
   const isNew = !existsSync(join(databaseDir, 'PG_VERSION'))
