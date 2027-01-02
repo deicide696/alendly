@@ -62,6 +62,22 @@ export function Button({
   )
 }
 
+export function CopyButton({ text, children }: { text: string; children: ComponentChildren }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <Button
+      onClick={() =>
+        void navigator.clipboard.writeText(text).then(() => {
+          setCopied(true)
+          setTimeout(() => setCopied(false), 2000)
+        })
+      }
+    >
+      {copied ? 'Copiado' : children}
+    </Button>
+  )
+}
+
 export function Back({ onClick }: { onClick: () => void }) {
   return (
     <Button kind="link" class="back" onClick={onClick}>

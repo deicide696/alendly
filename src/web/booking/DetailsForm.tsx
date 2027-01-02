@@ -126,7 +126,7 @@ export function DetailsForm({
               </Button>
             )}
             <Button kind="link" onClick={() => void run(() => visitor.forget())}>
-              {known ? 'No soy yo' : 'Usar otro correo'}
+              {known ? 'No soy yo' : 'Usar otra cuenta'}
             </Button>
           </p>
         </div>

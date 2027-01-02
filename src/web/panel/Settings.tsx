@@ -4,6 +4,7 @@ import { call } from '../api.ts'
 import {
   Button,
   Check,
+  CopyButton,
   Field,
   Loading,
   LoadFailed,
@@ -72,20 +73,10 @@ function Links({ state, reload }: PanelProps) {
 }
 
 function CopyLink({ label, url }: { label: string; url: string }) {
-  const [copied, setCopied] = useState(false)
   return (
     <div class="copy">
       <Field label={label} value={url} onValue={() => undefined} readOnly />
-      <Button
-        onClick={() =>
-          void navigator.clipboard.writeText(url).then(() => {
-            setCopied(true)
-            setTimeout(() => setCopied(false), 2000)
-          })
-        }
-      >
-        {copied ? 'Copiado' : 'Copiar'}
-      </Button>
+      <CopyButton text={url}>Copiar</CopyButton>
     </div>
   )
 }

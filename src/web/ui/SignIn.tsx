@@ -3,9 +3,10 @@ import { useEffect, useState } from 'preact/hooks'
 import { CODE_DIGITS, type MeAnswer } from '../../shared/api.ts'
 import { call } from '../api.ts'
 import { personFromGoogle } from '../google.ts'
+import { project } from '../project.ts'
 import { isEmail, isPhone } from './contact.ts'
 import { Back, Button, Field, Notice, Title, useAction, useProblems } from './controls.tsx'
-import { GoogleButton, googleWorksHere } from './GoogleButton.tsx'
+import { GoogleButton, GoogleDoor, googleWorksHere } from './GoogleButton.tsx'
 import { useTurnstile } from './turnstile.tsx'
 
 /** Reading the e-mail on a phone may reload this page: the code asked for is still good. */
@@ -21,21 +22,29 @@ function lastAsked(): Asked | null {
   return asked && Date.now() - asked.at < LASTS ? asked : null
 }
 
-/** With Google, or with a code that arrives by e-mail: no password to remember. */
-export function SignIn({
-  title,
-  children,
-  codeOnly = false,
-  onDone,
-  onBack,
-}: {
+interface SignInProps {
   title: string
   children?: ComponentChildren
   /** They come from a page that already offered Google. */
   codeOnly?: boolean
   onDone: (me: MeAnswer) => void
   onBack?: () => void
-}) {
+}
+
+/** No password to remember. Google brings them back to this same page. */
+export function SignIn(props: SignInProps) {
+  if (!project.settings.googleOnly) return <SignInWithCode {...props} />
+  return (
+    <section class="card narrow">
+      <Title>{props.title}</Title>
+      {props.children}
+      <GoogleDoor who="client" />
+    </section>
+  )
+}
+
+/** With Google, or with a code that arrives by e-mail. */
+function SignInWithCode({ title, children, codeOnly = false, onDone, onBack }: SignInProps) {
   const [google] = useState(personFromGoogle)
   const [asked, setAsked] = useState(lastAsked)
   const [to, setTo] = useState(asked?.to ?? google?.email ?? '')

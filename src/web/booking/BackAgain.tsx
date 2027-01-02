@@ -3,11 +3,19 @@ import { formatDay, formatTime, formatWeekday } from '../../shared/format.ts'
 import { personFromGoogle } from '../google.ts'
 import { locale, myTimeZone, project, whatsappUrl } from '../project.ts'
 import { Button, Notice, useAction } from '../ui/controls.tsx'
-import { GoogleButton, googleWorksHere } from '../ui/GoogleButton.tsx'
+import { GoogleButton, GoogleDoor, googleWorksHere } from '../ui/GoogleButton.tsx'
 import type { Visitor } from './visitor.ts'
 
 /** For whoever this browser does not know yet: one button and they are in. */
 export function BeenHere({ onCode }: { onCode: () => void }) {
+  if (project.settings.googleOnly) {
+    return (
+      <div class="been-here">
+        <p>{project.settings.texts.returning}</p>
+        <GoogleDoor who="client" />
+      </div>
+    )
+  }
   const unproven = personFromGoogle()
   const google = googleWorksHere && !unproven
   return (

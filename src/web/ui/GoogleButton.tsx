@@ -1,8 +1,24 @@
 import { inAppBrowser, leaveForGoogle } from '../google.ts'
 import { project } from '../project.ts'
-import { Button, Notice, useAction } from './controls.tsx'
+import { Button, CopyButton, Notice, useAction } from './controls.tsx'
 
 export const googleWorksHere = project.google && !inAppBrowser
+
+/** The button, or what to do where Google does not let anybody in. */
+export function GoogleDoor({ who }: { who: 'client' | 'host' }) {
+  if (googleWorksHere) return <GoogleButton who={who} />
+  if (!project.google) {
+    return <Notice kind="error">Por ahora no se puede entrar: falta conectar Google.</Notice>
+  }
+  return (
+    <div class="notice">
+      <p>Abre esta página en Safari o en Chrome. Desde esta aplicación, Google no deja entrar.</p>
+      <p class="actions">
+        <CopyButton text={location.href}>Copiar el enlace</CopyButton>
+      </p>
+    </div>
+  )
+}
 
 /** Colours, letter and mark as Google asks: https://developers.google.com/identity/branding-guidelines */
 export function GoogleButton({ who }: { who: 'client' | 'host' }) {

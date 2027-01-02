@@ -70,12 +70,12 @@ test('quien vuelve entra con su celular y solo confirma sus datos', async ({ pag
   await expect(page.getByRole('link', { name: 'Mover la cita' })).toHaveCount(1)
 })
 
-test('«Usar otro correo» cierra y deja escribir los datos de otra persona', async ({ page }) => {
+test('«Usar otra cuenta» cierra y deja escribir los datos de otra persona', async ({ page }) => {
   await page.goto('/?tipo=primera-cita')
   await pickTime(page)
   await asGoogle(page, 'Laura')
   await expect(page.getByText('pr•••@example.com')).toBeVisible()
-  await page.getByRole('button', { name: 'Usar otro correo' }).click()
+  await page.getByRole('button', { name: 'Usar otra cuenta' }).click()
   await expect(page.getByRole('textbox', { name: 'Tu correo' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible()
@@ -166,11 +166,60 @@ async function bookTwoWeeks(privateToken: string): Promise<string> {
   return new Intl.DateTimeFormat('es-CO', { timeZone, weekday: 'long' }).format(first)
 }
 
+/** The same agenda, with `googleOnly` on in what the page is told. */
+async function onlyGoogle(page: Page): Promise<void> {
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback()
+    const response = await route.fetch()
+    const body = (await response.text()).replace('"googleOnly":false', '"googleOnly":true')
+    await route.fulfill({ response, body })
+  })
+}
+
+test.describe('solo con Google', () => {
+  test.beforeEach(({ page }) => onlyGoogle(page))
+
+  test('nadie escribe sus datos antes de entrar', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Ingresar sin Google' })).toHaveCount(0)
+    await pickTime(page)
+    await expect(title(page, 'Entra para reservar')).toBeVisible()
+    await expect(page.getByRole('textbox')).toHaveCount(0)
+    await expect(page.getByText('¿No usas Google?')).toBeVisible()
+    const when = await page.locator('.when').innerText()
+    await asGoogle(page, 'Laura')
+    await expect(title(page, 'Tus datos')).toBeVisible()
+    expect(await page.locator('.when').innerText()).toBe(when)
+    await page.getByRole('button', { name: 'Usar otra cuenta' }).click()
+    await expect(title(page, 'Entra para reservar')).toBeVisible()
+  })
+
+  test('sus citas y el enlace privado también piden la cuenta', async ({ page, browser }) => {
+    for (const url of ['/citas', await privateLink(browser), '/?entrar']) {
+      await page.goto('about:blank')
+      await page.goto(url)
+      await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible()
+      await expect(page.getByRole('textbox')).toHaveCount(0)
+    }
+  })
+})
+
 test.describe('dentro de Instagram', () => {
   test.use({
     userAgent:
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0',
   })
+  test('si solo se entra con Google, dice dónde abrir la página', async ({ page }) => {
+    await onlyGoogle(page)
+    await page.goto('/')
+    await expect(page.getByText('Abre esta página en Safari o en Chrome.')).toBeVisible()
+    await pickTime(page)
+    await expect(title(page, 'Entra para reservar')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Copiar el enlace' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Continuar con Google' })).toHaveCount(0)
+  })
+
   test('Google no se ofrece, porque ahí no funciona', async ({ page }) => {
     await page.goto('/citas')
     await expect(page.getByRole('textbox', { name: 'Correo o celular' })).toBeVisible()

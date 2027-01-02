@@ -1,4 +1,5 @@
 import type { MyAppointment } from '../../shared/api.ts'
+import { project } from '../project.ts'
 import { Title } from '../ui/controls.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { AppointmentCard } from './AppointmentCard.tsx'
@@ -10,7 +11,11 @@ export function MyAppointments() {
   if (!visitor.me) {
     return (
       <SignIn title="Tus citas" onDone={visitor.signedIn}>
-        <p>Entra con el correo o el celular con el que reservaste.</p>
+        <p>
+          {project.settings.googleOnly
+            ? 'Entra con la cuenta de Google con la que reservaste.'
+            : 'Entra con el correo o el celular con el que reservaste.'}
+        </p>
       </SignIn>
     )
   }

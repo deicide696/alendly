@@ -3,7 +3,7 @@ import type { PanelState } from '../../shared/api.ts'
 import { call, codeOf } from '../api.ts'
 import { project } from '../project.ts'
 import { Button, Loading, LoadFailed, Notice, Title, useLoad } from '../ui/controls.tsx'
-import { googleWorksHere, GoogleButton } from '../ui/GoogleButton.tsx'
+import { GoogleDoor } from '../ui/GoogleButton.tsx'
 import { Appointments } from './Appointments.tsx'
 import { EventTypes } from './EventTypes.tsx'
 import { Schedule } from './Schedule.tsx'
@@ -99,15 +99,7 @@ function Enter() {
   return (
     <section class="card narrow">
       <Title>Entra al panel</Title>
-      {googleWorksHere ? (
-        <GoogleButton who="host" />
-      ) : (
-        <Notice kind="error">
-          {project.google
-            ? 'Google no deja entrar desde esta aplicación. Abre esta página en Safari o en Chrome.'
-            : 'Falta configurar Google en esta agenda. Sin eso no se puede entrar.'}
-        </Notice>
-      )}
+      <GoogleDoor who="host" />
     </section>
   )
 }

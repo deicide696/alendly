@@ -5,7 +5,7 @@ import { call, codeOf } from '../api.ts'
 import { dropPersonFromGoogle, personFromGoogle } from '../google.ts'
 import { myTimeZone, project, whatsappUrl, whatsappWords } from '../project.ts'
 import { Back, Loading, LoadFailed, Title, useLoad } from '../ui/controls.tsx'
-import { GoogleButton, googleWorksHere } from '../ui/GoogleButton.tsx'
+import { GoogleButton, GoogleDoor, googleWorksHere } from '../ui/GoogleButton.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
 import { useSearch } from '../url.ts'
@@ -93,7 +93,7 @@ export function BookingFlow({
 
   if (lost) return <Loading />
   if (done) return <Done result={result} remembered={me?.remembered === true} />
-  if (entering && !me) {
+  if (entering && !me && !project.settings.googleOnly) {
     return (
       <SignIn
         title="Ingresa con un código"
@@ -195,6 +195,25 @@ export function BookingFlow({
   const chooseAgain = () => {
     setFree((known) => known && known.filter((at) => at !== startsAt))
     go({ hora: null }, { replace: true })
+  }
+  if (!me && project.settings.googleOnly) {
+    const whatsapp = whatsappUrl()
+    return (
+      <section class="card narrow">
+        <Back onClick={() => go({ hora: null })} />
+        <Title key="door">Entra para reservar</Title>
+        <Summary eventType={eventType} startsAt={startsAt} timeZone={timeZone} />
+        <GoogleDoor who="client" />
+        {whatsapp && (
+          <p class="facts">
+            ¿No usas Google?{' '}
+            <a href={whatsapp} target="_blank" rel="noreferrer">
+              {project.settings.support.whatsappLabel}
+            </a>
+          </p>
+        )}
+      </section>
+    )
   }
   return (
     <section class="card narrow">
