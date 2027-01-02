@@ -195,6 +195,18 @@ test.describe('solo con Google', () => {
     await expect(title(page, 'Entra para reservar')).toBeVisible()
   })
 
+  test('si esa cuenta no sirve, Google deja escoger otra', async ({ page }) => {
+    await page.route('**/google/sign-in/finish', (route) =>
+      route.fulfill({ status: 403, json: { error: 'account_not_trusted' } }),
+    )
+    await page.goto('/citas')
+    await asGoogle(page, 'Julián')
+    await expect(page.getByText('Entra con otra cuenta')).toBeVisible()
+    const asked = page.waitForRequest('**/google/sign-in')
+    await page.getByRole('button', { name: 'Continuar con Google' }).click()
+    expect((await asked).postDataJSON()).toMatchObject({ choose: true })
+  })
+
   test('sus citas y el enlace privado también piden la cuenta', async ({ page, browser }) => {
     for (const url of ['/citas', await privateLink(browser), '/?entrar']) {
       await page.goto('about:blank')

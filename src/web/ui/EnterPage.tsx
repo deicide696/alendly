@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
-import { textOf } from '../api.ts'
-import { currentTrip, finishSignIn } from '../google.ts'
+import { codeOf, textOf } from '../api.ts'
+import { chooseNextTime, currentTrip, finishSignIn } from '../google.ts'
 import { GoogleButton } from './GoogleButton.tsx'
 import { Loading, Notice, Title } from './controls.tsx'
 
@@ -15,7 +15,14 @@ export function EnterPage({ goTo }: { goTo: (address: string) => void }) {
     history.replaceState(null, '', location.pathname)
     // Whoever said no to Google goes on without it.
     if (!state || !code) return goTo(back)
-    finishSignIn({ state, code }).then(() => goTo(back), setError)
+    finishSignIn({ state, code }).then(
+      () => goTo(back),
+      (failure: unknown) => {
+        // Another account is the way out, and Google would bring this one again without asking.
+        if (codeOf(failure) === 'account_not_trusted') chooseNextTime()
+        setError(failure)
+      },
+    )
   }, [])
 
   if (!error) return <Loading text="Entrando…" />
