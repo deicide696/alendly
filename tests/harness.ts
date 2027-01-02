@@ -1,0 +1,165 @@
+import { FakeServices } from '../src/dev/fake-services.ts'
+import { createApp } from '../src/worker/app.ts'
+import type { Database } from '../src/worker/db/client.ts'
+import type { Env } from '../src/worker/env.ts'
+import { runJobs } from '../src/worker/jobs.ts'
+import { createRuntime, withServices, type Runtime } from '../src/worker/services.ts'
+import { friday, openDatabase, START } from './database.ts'
+
+export const ORIGIN = 'https://agenda.example.com'
+
+export interface World {
+  /** The database as its owner, to look at it and change it by hand. */
+  db: Database
+  env: Env
+  fake: FakeServices
+  runtime: Runtime
+  clock: { now: number }
+  /** Calls the API as the page does, and waits for what the request left queued. */
+  api: (path: string, body?: unknown, options?: CallOptions) => Promise<Answer>
+  /** Moves the clock and does what is due, as the cron does. */
+  pass: (ms: number) => Promise<void>
+}
+
+export interface CallOptions {
+  method?: string
+  headers?: Record<string, string>
+  ip?: string
+  origin?: string
+}
+
+export interface Answer {
+  status: number
+  // The tests look inside answers of every shape.
+  body: any
+  headers: Headers
+}
+
+/** A whole Alendly over a real Postgres, with the example professional and a clock of its own. */
+export async function createWorld(options: { connected?: boolean } = {}): Promise<World> {
+  const { db, workerUrl } = await openDatabase()
+
+  const fake = new FakeServices()
+  const clock = { now: START }
+  const runtime = createRuntime({ fetch: fake.fetch, now: () => clock.now })
+  const env: Env = {
+    HYPERDRIVE: { connectionString: workerUrl },
+    ENVIRONMENT: 'development',
+    DEV_SERVICES_ORIGIN: 'http://fake',
+    DEFAULT_PROJECT: 'ejemplo',
+    PUBLIC_ORIGIN: ORIGIN,
+    ALENDLY_SECRET: btoa('0123456789abcdef0123456789abcdef'),
+    GOOGLE_CLIENT_ID: 'client',
+    GOOGLE_CLIENT_SECRET: 'secret',
+    RESEND_API_KEY: 'key',
+  }
+  const app = createApp(runtime)
+
+  const api: World['api'] = async (path, body, call = {}) => {
+    const left: Promise<unknown>[] = []
+    const response = await app.fetch(
+      new Request(`${ORIGIN}${path}`, {
+        method: call.method ?? (body === undefined ? 'GET' : 'POST'),
+        headers: {
+          origin: call.origin ?? ORIGIN,
+          'content-type': 'application/json',
+          'cf-connecting-ip': call.ip ?? '192.0.2.1',
+          ...call.headers,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        redirect: 'manual',
+      }),
+      env,
+      {
+        waitUntil: (promise: Promise<unknown>) => void left.push(promise),
+        passThroughOnException: () => undefined,
+        props: {},
+      } as never,
+    )
+    await Promise.all(left)
+    const text = await response.text()
+    return {
+      status: response.status,
+      body: text.startsWith('{') ? JSON.parse(text) : text,
+      headers: response.headers,
+    }
+  }
+
+  const world: World = {
+    db,
+    env,
+    fake,
+    runtime,
+    clock,
+    api,
+    pass: async (ms) => {
+      clock.now += ms
+      while ((await withServices(env, runtime, (s) => runJobs(s))) > 0) {
+        /* until nothing is due */
+      }
+    },
+  }
+  if (options.connected !== false) await connectGoogle(world)
+  return world
+}
+
+/** Signs in to the panel with the code of the e-mail and returns the cookie. */
+export async function signInHost(w: World): Promise<Record<string, string>> {
+  const email = 'profesional@example.com'
+  const asked = await w.api('/api/access/code', { email, purpose: 'host' })
+  const code = lastCode(w, email)
+  const verified = await w.api('/api/access/verify', { id: asked.body.id, code, purpose: 'host' })
+  return { cookie: verified.headers.get('set-cookie')!.split(';')[0]! }
+}
+
+export async function signInClient(w: World, email: string): Promise<Record<string, string>> {
+  const asked = await w.api('/api/access/code', { email, purpose: 'client' })
+  const code = lastCode(w, email)
+  const verified = await w.api('/api/access/verify', { id: asked.body.id, code, purpose: 'client' })
+  return { authorization: `Bearer ${verified.body.session}` }
+}
+
+export function lastCode(w: World, email: string): string {
+  const mail = w.fake.mails.findLast((m) => m.to === email && m.subject.includes('es tu código'))
+  return mail!.subject.split(' ')[0]!
+}
+
+export async function connectGoogle(w: World): Promise<void> {
+  const headers = await signInHost(w)
+  const start = await w.api('/api/google/start', undefined, { headers })
+  const state = new URL(start.headers.get('location')!).searchParams.get('state')!
+  const back = await w.api(
+    `/api/google/callback?code=fake&state=${encodeURIComponent(state)}`,
+    undefined,
+    { headers },
+  )
+  if (!back.headers.get('location')?.includes('conectado')) throw new Error('Google no conectó')
+}
+
+/** Books as a new person and returns the token of the link in their confirmation. */
+export async function bookAsNew(
+  w: World,
+  overrides: Record<string, unknown> = {},
+): Promise<string> {
+  const body = bookingBody(overrides)
+  const answer = await w.api('/api/bookings', body)
+  if (answer.status !== 200) throw new Error(JSON.stringify(answer.body))
+  return manageToken(w, body.person.email)
+}
+
+export function manageToken(w: World, email: string): string {
+  const mail = w.fake.mails.findLast((m) => m.to === email && m.text.includes('/cita#'))
+  return mail!.text.match(/\/cita#(\S+)/)![1]!
+}
+
+export function bookingBody(overrides: Record<string, unknown> = {}) {
+  return {
+    eventType: 'primera-cita',
+    startsAt: friday('10:00'),
+    timeZone: 'America/Bogota',
+    idempotencyKey: crypto.randomUUID(),
+    person: { name: 'Marta Prueba', email: 'marta@example.com', phone: '+57 300 000 0001' },
+    consentVersion: '2026-12',
+    ...overrides,
+  }
+}
