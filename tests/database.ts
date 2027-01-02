@@ -1,4 +1,5 @@
 import { afterEach, inject } from 'vitest'
+import { ADMIN } from '../src/dev/postgres.ts'
 import { connect, type Database } from '../src/worker/db/client.ts'
 
 export { friday, MIN, START } from './start.ts'
@@ -20,18 +21,21 @@ export async function openDatabase(): Promise<TestDatabase> {
   const name = `test_${crypto.randomUUID().replaceAll('-', '')}`
   const server = connect(url.href)
   await server`CREATE DATABASE ${server(name)} TEMPLATE example`
-  url.pathname = `/${name}`
-  const db = connect(url.href, { max: 4 })
-  cleanings.push(async () => {
-    await db.end()
-    await server`DROP DATABASE ${server(name)} WITH (FORCE)`
-    await server.end()
-  })
-  const as = (role: string) => {
+  await server.end()
+  const as = (role: string, database = name) => {
     const signedIn = new URL(url)
     signedIn.username = role
+    signedIn.pathname = `/${database}`
     return signedIn.href
   }
+  const db = connect(as(url.username), { max: 4 })
+  cleanings.push(async () => {
+    await db.end()
+    // A connection of the Worker may still be closing, and the owner cannot cut those of others.
+    const admin = connect(as(ADMIN, 'postgres'))
+    await admin`DROP DATABASE ${admin(name)} WITH (FORCE)`
+    await admin.end()
+  })
   return { db, workerUrl: as('alendly_worker'), backupUrl: as('alendly_backup') }
 }
 

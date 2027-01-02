@@ -17,7 +17,7 @@ export interface LocalPostgres {
 export const PASSWORD = 'local'
 
 /** The superuser of the server, which in Supabase nobody but them can use. */
-const ADMIN = 'supabase_admin'
+export const ADMIN = 'supabase_admin'
 
 /**
  * A real Postgres on this computer, of the version Supabase runs, without installing anything. With
@@ -38,11 +38,7 @@ export async function startPostgres(directory: string, keep: boolean): Promise<L
     createPostgresUser: process.getuid?.() === 0,
     autoRehydrateSymlinks: true,
     initdbFlags: ['--encoding=UTF8', '--locale=C'],
-    postgresFlags: [
-      ...['-c', 'max_connections=400', '-c', 'listen_addresses=127.0.0.1'],
-      // It may be cleaning a database that a test drops, and only the superuser can stop it.
-      ...(keep ? [] : ['-c', 'autovacuum=off']),
-    ],
+    postgresFlags: ['-c', 'max_connections=400', '-c', 'listen_addresses=127.0.0.1'],
     onLog: () => undefined,
   })
   const isNew = !existsSync(join(databaseDir, 'PG_VERSION'))
