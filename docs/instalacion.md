@@ -1,15 +1,42 @@
 # Instalación
 
-Publica Alendly con tus propias cuentas. Necesitas:
+Alendly se instala como un paquete en un proyecto tuyo. Ahí quedan solo tus archivos: la marca, los textos y la dirección de la agenda. El código no se copia ni se toca, y una versión nueva entra cambiando un número.
 
-- una cuenta de Cloudflare con el dominio donde vivirá la agenda;
-- una cuenta de [Supabase](https://supabase.com) para la base de datos;
-- una cuenta de Google, de Gmail o de Google Workspace, que es la dueña del calendario y abre el panel;
-- una cuenta de [Resend](https://resend.com) para los correos.
+Necesitas Node 22.19 o más nuevo y estas cuentas:
 
-Los cuatro tienen plan gratuito, y un consultorio cabe en ellos: ver [Límites](#límites-del-plan-gratuito).
+- una de Cloudflare, con el dominio donde vivirá la agenda;
+- una de [Supabase](https://supabase.com), para la base de datos;
+- una de Google, de Gmail o de Google Workspace, que es la dueña del calendario y abre el panel;
+- una de [Resend](https://resend.com), para los correos.
 
-## 1. La base de datos
+Las cuatro tienen plan gratuito, y un consultorio cabe en ellas: ver [Límites](#límites-del-plan-gratuito).
+
+## 1. Empezar
+
+En la carpeta donde vivirá la agenda, que puede ser una dentro del repositorio de tu sitio:
+
+```sh
+mkdir agenda && cd agenda
+npm install https://github.com/deicide696/alendly/releases/download/v0.1.0-rc.1/alendly-0.1.0-rc.1.tgz
+npx alendly init
+npx alendly dev
+```
+
+`init` deja los archivos de una agenda de ejemplo, y no toca los que ya existan:
+
+| Archivo                        | Qué es                                                                                       |
+| ------------------------------ | -------------------------------------------------------------------------------------------- |
+| `alendly.json`, `logo.svg`     | La agenda: marca, textos, tipos de cita y privacidad. Mira [Configuración](configuracion.md) |
+| `deploy.json`                  | Dónde se publica. No lleva ninguna llave                                                     |
+| `.github/workflows/agenda.yml` | La publica desde GitHub cada vez que cambias sus archivos en `main`                          |
+| `.github/workflows/copia.yml`  | Guarda una [copia](#copias) de la base cada día                                              |
+| `.gitignore`                   | Lo que no va al repositorio                                                                  |
+
+`dev` la abre en http://localhost:8787, sin ninguna cuenta: la base de datos corre en tu computador, y Google y el correo son simulados. Cambia `alendly.json` y vuelve a correrlo hasta que la agenda sea la tuya.
+
+Guarda la carpeta en un repositorio privado, con `package-lock.json`.
+
+## 2. La base de datos
 
 ### Gratis o Pro
 
@@ -27,69 +54,15 @@ La pausa no debería llegar: Alendly consulta la base cada minuto, y según Supa
 
 ### Crear el proyecto
 
-1. En Supabase, crea un proyecto en la región específica **East US (North Virginia)**, `us-east-1`. Una región general puede dejarlo en otro lugar, y después no se cambia. Si escoges otra, pon la misma en `placement` en el paso siguiente.
+1. En Supabase, crea un proyecto en una **región específica**, cerca de quienes van a reservar: para Colombia, **East US (North Virginia)**. Una región general puede dejarlo en otro lugar, y después no se cambia.
 2. En **Integrations › Data API**, apaga **Enable Data API**. Alendly no la usa, y sus tablas tampoco se ven por ahí.
-3. En **Connect**, copia la cadena **Session pooler**, que funciona desde cualquier red, y ponla en un archivo `.env`, que Git ignora:
+3. En **Connect**, copia la cadena **Session pooler** y cambia `[YOUR-PASSWORD]` por la clave del proyecto. Es la primera llave, `DATABASE_URL`:
 
 ```sh
-DATABASE_URL="postgresql://postgres.REFERENCIA:CLAVE@SERVIDOR.pooler.supabase.com:5432/postgres"
+postgresql://postgres.REFERENCIA:CLAVE@SERVIDOR.pooler.supabase.com:5432/postgres
 ```
 
-4. Crea las tablas:
-
-```sh
-pnpm install
-pnpm db:migrate
-```
-
-5. Alendly no usa la clave de dueño, sino un rol que solo lee y escribe filas. En **SQL Editor**, dale una clave larga, de letras y números:
-
-```sql
-ALTER ROLE alendly_worker LOGIN PASSWORD 'OTRA-CLAVE';
-```
-
-### Conectarla con Cloudflare
-
-Cloudflare llega a la base por Hyperdrive, que mantiene las conexiones abiertas. Aquí va la cadena **Direct connection**, con el rol y la clave del paso anterior:
-
-```sh
-npx wrangler login
-npx wrangler hyperdrive create alendly --caching-disabled \
-  --connection-string="postgresql://alendly_worker:OTRA-CLAVE@db.REFERENCIA.supabase.co:5432/postgres"
-```
-
-`--caching-disabled` es obligatorio. Sin esa opción, Hyperdrive repite durante un minuto lo que ya leyó, y la página ofrecería horas que alguien acaba de tomar.
-
-Copia `wrangler.jsonc` a `wrangler.local.jsonc`, que Git ignora, y cambia en la copia:
-
-```jsonc
-{
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "EL QUE TE DIO EL COMANDO" }],
-  "placement": { "region": "aws:us-east-1" },
-  "routes": [{ "pattern": "agenda.midominio.com", "custom_domain": true }],
-  "vars": {
-    "ENVIRONMENT": "production",
-    "DEFAULT_PROJECT": "mi-consultorio",
-    "PUBLIC_ORIGIN": "https://agenda.midominio.com",
-    "GOOGLE_CLIENT_ID": "…",
-    "TURNSTILE_SITE_KEY": "…",
-  },
-}
-```
-
-`placement` acerca el Worker a la base: es la región del proyecto de Supabase, con `aws:` delante. `DEFAULT_PROJECT` es el `slug` de tu `alendly.json`, y `PUBLIC_ORIGIN`, la dirección que llevan los enlaces de los correos. El dominio tiene que estar activo en Cloudflare y esa dirección no puede tener ya un registro CNAME.
-
-## 2. La llave
-
-```sh
-pnpm run --silent secrets
-```
-
-Guarda lo que imprime en un gestor de contraseñas **antes** de seguir. Con esa llave se cifran los datos y se firman los enlaces: si se pierde, los nombres y correos guardados no se pueden recuperar. No la pongas en ningún archivo.
-
-```sh
-npx wrangler secret put ALENDLY_SECRET -c wrangler.local.jsonc
-```
+Lo demás lo hace Alendly al publicar: crea las tablas, le da al Worker un rol que solo lee y escribe filas, y prepara el Hyperdrive, que es como Cloudflare llega a la base.
 
 ## 3. Google
 
@@ -99,17 +72,13 @@ En [Google Cloud](https://console.cloud.google.com/):
 
 1. Crea un proyecto y activa **Google Calendar API**.
 2. Configura la pantalla de consentimiento:
-   - En el nombre de la aplicación pon el nombre discreto de tu marca, sin la profesión. Lo ve quien entra con Google, y queda en la lista de aplicaciones de su cuenta.
+   - En el nombre de la aplicación pon el nombre discreto de tu marca, sin la profesión. Lo ve quien entra con Google, y queda en la lista de aplicaciones de su cuenta. También ve el correo de asistencia.
    - Agrega estos permisos: `openid`, `userinfo.email`, `userinfo.profile`, `calendar.events.freebusy`, `calendar.events.owned` y `calendar.calendarlist.readonly`. Los tres del calendario solo se le piden al profesional.
    - Escoge **External** y publícala: tiene que decir **In production**.
 3. Crea un cliente OAuth de tipo **Aplicación web** con estas dos direcciones de retorno:
    - `https://agenda.midominio.com/entrar`
    - `https://agenda.midominio.com/api/google/callback`
-4. Pon el identificador del cliente en `GOOGLE_CLIENT_ID` y guarda el secreto:
-
-```sh
-npx wrangler secret put GOOGLE_CLIENT_SECRET -c wrangler.local.jsonc
-```
+4. El identificador del cliente va en `deploy.json`. El secreto es la llave `GOOGLE_CLIENT_SECRET`.
 
 Los otros dos [estados del proyecto](https://support.google.com/cloud/answer/15549945) no sirven aquí. En **Testing**, Google corta la conexión con el calendario a los siete días y la agenda deja de mostrar horarios. En el modo **Personal** solo entra la cuenta que creó el proyecto, así que nadie más podría usar Google para reservar, y no se puede deshacer.
 
@@ -117,100 +86,116 @@ Sin verificar el proyecto, Google le muestra una advertencia a quien conecta su 
 
 ## 4. Correos
 
-En Resend, verifica el dominio de `mail.from` y crea una llave que solo pueda enviar:
+En Resend, verifica el dominio de `mail.from` y crea una llave que solo pueda enviar. Es `RESEND_API_KEY`.
 
-```sh
-npx wrangler secret put RESEND_API_KEY -c wrangler.local.jsonc
-```
+## 5. Cloudflare
 
-## 5. Contra robots
+El dominio tiene que estar activo en tu cuenta. En **My Profile › API Tokens**, crea un token con estos permisos, todos en **Edit**. Es `CLOUDFLARE_API_TOKEN`.
 
-En Cloudflare › Turnstile, crea un widget para la dirección de la agenda. La llave pública va en `TURNSTILE_SITE_KEY` y la secreta:
+| Tipo    | Permiso         | Para qué                        |
+| ------- | --------------- | ------------------------------- |
+| Account | Workers Scripts | Publicar la agenda              |
+| Account | Hyperdrive      | Conectarla con la base de datos |
+| Zone    | Workers Routes  | Ponerla en tu dirección         |
 
-```sh
-npx wrangler secret put TURNSTILE_SECRET_KEY -c wrangler.local.jsonc
-```
-
-Sin estas dos llaves la agenda funciona, pero solo la protegen los límites de intentos. Con [`googleOnly`](configuracion.md#solo-con-google) no hacen falta: nadie reserva sin su cuenta de Google.
+Dale solo la cuenta y el dominio donde vivirá la agenda. Si ve más de una cuenta, di cuál en `CLOUDFLARE_ACCOUNT_ID`.
 
 ## 6. Publicar
 
-```sh
-pnpm db:migrate
-pnpm config:apply mi-consultorio/alendly.json
-pnpm run deploy -c wrangler.local.jsonc
+En `deploy.json`:
+
+```json
+{
+  "worker": "mi-agenda",
+  "address": "agenda.midominio.com",
+  "googleClientId": "000000000000-xxxxxxxx.apps.googleusercontent.com"
+}
 ```
 
-El primer `secret put` crea el Worker si todavía no existe. Después entra a `https://agenda.midominio.com/panel` con tu cuenta de Google, que es la de `initial.host.googleAccounts` o, si no lo escribiste, la de `initial.host.email`, y conecta Google Calendar. Hasta ese momento la página no muestra horarios.
+| Campo              | Qué es                                                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `worker`           | El nombre del Worker en Cloudflare                                                                                                        |
+| `address`          | La dirección de la agenda, que tiene que estar libre: si ya hay algo en ella, Alendly no lo reemplaza. También sirve una de `workers.dev` |
+| `googleClientId`   | El identificador del cliente de Google                                                                                                    |
+| `turnstileSiteKey` | Opcional. La llave pública de Turnstile, [contra robots](#contra-robots)                                                                  |
+| `region`           | Opcional. Dónde está la base, como `aws:us-east-1`, si no es de Supabase                                                                  |
+| `hyperdrive`       | Opcional. El identificador de un Hyperdrive hecho a mano, sin caché, si no quieres que Alendly haga uno                                   |
+
+Te falta una llave, que inventas tú: `ALENDLY_SECRET`. Sirve cualquier texto al azar de 40 caracteres o más, de un gestor de contraseñas o de `npx alendly secret`. Guárdalo en el gestor **antes** de seguir. Con él se cifran los datos y se firman los enlaces: si se pierde, los nombres y correos guardados no se pueden recuperar.
+
+### Desde GitHub
+
+En el repositorio, en **Settings › Secrets and variables › Actions**, guarda las cinco llaves:
+
+| Secreto                | De dónde sale                  |
+| ---------------------- | ------------------------------ |
+| `DATABASE_URL`         | Supabase, la de Session pooler |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare                     |
+| `GOOGLE_CLIENT_SECRET` | Google Cloud                   |
+| `RESEND_API_KEY`       | Resend                         |
+| `ALENDLY_SECRET`       | La que inventaste              |
+
+Después, en **Actions › Agenda**, oprime **Run workflow**. De ahí en adelante se publica sola cuando cambian los archivos de la agenda en `main`.
+
+### Desde tu computador
+
+Pon las mismas cinco en un archivo `.env` junto a `deploy.json`, que Git ignora, y corre:
+
+```sh
+npx alendly deploy
+```
+
+### Qué hace
+
+`deploy` es el mismo comando la primera vez y todas las demás. Pone al día la base de datos, prepara la conexión, carga `alendly.json`, publica y revisa que respondan la página, Google y los correos. No muestra ninguna llave. Si algo falla, dice qué corregir, y lo corres otra vez. Lo que la gente está usando solo cambia al final.
+
+Dos cosas lo detienen sin publicar nada: una dirección donde ya hay otro sitio, y un `ALENDLY_SECRET` que no es el de esa base.
+
+`npx alendly status` repite la revisión cuando quieras.
+
+### Abrirla
+
+Entra a `https://agenda.midominio.com/panel` con tu cuenta de Google, que es la de `initial.host.googleAccounts` o, si no lo escribiste, la de `initial.host.email`, y conecta Google Calendar. Hasta ese momento la página no muestra horarios.
 
 Antes de compartir la dirección, haz el recorrido desde un celular: reserva escribiendo los datos, revisa que el correo y el evento con Meet lleguen, mueve la cita y cancélala. Hazlo otra vez con «Continuar con Google», desde una cuenta que no sea la tuya. Con `googleOnly` basta esta segunda vez, y conviene repetirla con una cuenta de Google que tenga un correo de otro proveedor.
 
-## Actualizar
+## Cambiarla y actualizarla
 
-Lee las notas de la versión, [haz una copia](#copias) y repite el paso 6. Las migraciones van siempre antes que el Worker.
+**Marca, textos y privacidad**: cambia `alendly.json`, míralo con `npx alendly dev`, y publica. Los horarios, las reglas y los límites se cambian en el panel. Si prefieres que vuelvan a los del archivo, `npx alendly apply --reset-rules`.
 
-## Desde un repositorio privado
+**Una versión nueva de Alendly**: lee sus [notas](https://github.com/deicide696/alendly/releases), instala la dirección de esa versión con `npm install` y publica. La base de datos se pone al día sola, siempre antes que el Worker.
 
-Si tu configuración vive aparte, guarda allí `alendly.json`, el logo y tu `wrangler.local.jsonc`, y publica desde una versión etiquetada de Alendly: clona esa etiqueta, copia los archivos dentro y corre el paso 6. Para probar cambios sin tocar la agenda real, `pnpm dev` levanta todo en tu computador, con una base propia. Si quieres un ambiente publicado de prueba, usa otro archivo de Wrangler con otro `name`, otro proyecto de Supabase, otra dirección (en `routes` y en `PUBLIC_ORIGIN`) y otra llave: con el real son los dos proyectos del plan gratuito.
+**Un ambiente de prueba**: otra carpeta, con otro proyecto de Supabase, otro `worker`, otra `address` y otras llaves. Con el real son los dos proyectos del plan gratuito. O en la misma carpeta, otro archivo: `npx alendly deploy pruebas.json` usa el mismo `alendly.json` con las llaves que tenga el ambiente en ese momento.
+
+## Contra robots
+
+En Cloudflare › Turnstile, crea un widget para la dirección de la agenda. La llave pública va en `turnstileSiteKey` y la secreta se llama `TURNSTILE_SECRET_KEY`.
+
+Sin ellas la agenda funciona, pero solo la protegen los límites de intentos. Con [`googleOnly`](configuracion.md#solo-con-google) no hacen falta: nadie reserva sin su cuenta de Google.
 
 ## Copias
 
-```sh
-pnpm db:backup copia.json.gz
-```
-
-Guarda todas las filas de un mismo momento, sin detener la agenda. Los datos de contacto salen cifrados: sin `ALENDLY_SECRET` no se leen, así que guarda la llave en otro lugar que las copias. Las fechas de las citas y el correo del profesional sí se leen.
-
-Para volver a una copia, crea otro proyecto de Supabase, corre `pnpm db:migrate` con la misma versión de Alendly y luego:
+En el plan gratuito de Supabase las copias las haces tú. El flujo **Copia de la agenda**, que dejó `init`, guarda una cada día durante 30 días con la misma `DATABASE_URL`. Para hacer una en el momento:
 
 ```sh
-pnpm db:restore copia.json.gz
+npx alendly backup copia.json.gz
 ```
 
-Después dales sus claves a los roles, crea otro Hyperdrive y publica con él. Una copia solo entra en una base vacía, para que no pueda borrar nada. Lo que se borró después de hacer la copia vuelve con ella: la limpieza de cada hora lo borra otra vez si ya cumplió su plazo, y lo que alguien pidió borrar antes hay que borrarlo de nuevo en el panel.
+Guarda todas las filas de un mismo momento, sin detener la agenda. Los datos de contacto salen cifrados: sin `ALENDLY_SECRET` no se leen, así que guarda la llave en otro lugar que las copias. Las fechas de las citas y el correo del profesional sí se leen, y por eso el repositorio tiene que ser privado.
 
-### Una copia diaria
+El archivo del flujo tiene que estar en la rama principal del repositorio, la que GitHub llama _default branch_: en cualquier otra, [GitHub no corre el horario](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) y tampoco avisa. Corre la primera copia a mano desde **Actions**, y mira al día siguiente que haya salido otra sola. Si después falla, GitHub le escribe a quien cambió por última vez el horario.
 
-En el plan gratuito, haz que la copia sea diaria. No le des la clave del dueño de la base, que puede borrarla entera, sino un rol que solo lee. En **SQL Editor**, ponle una clave larga, de letras y números:
+### Volver a una copia
 
-```sql
-ALTER ROLE alendly_backup LOGIN PASSWORD 'UNA-TERCERA-CLAVE';
-```
-
-Con tu configuración en un repositorio privado de GitHub, guarda como secreto `DATABASE_URL` la cadena **Session pooler** con ese rol:
+Crea otro proyecto de Supabase, pon su cadena en `DATABASE_URL` y, con la misma versión de Alendly y el mismo `ALENDLY_SECRET`:
 
 ```sh
-postgresql://alendly_backup.REFERENCIA:UNA-TERCERA-CLAVE@SERVIDOR.pooler.supabase.com:5432/postgres
+npx alendly migrate
+npx alendly restore copia.json.gz
+npx alendly deploy
 ```
 
-Y agrega `.github/workflows/copia.yml`, que conserva cada copia 30 días:
-
-```yaml
-name: Copia diaria
-on:
-  schedule: [{ cron: '23 8 * * *' }]
-  workflow_dispatch:
-permissions:
-  contents: read
-jobs:
-  copia:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with: { repository: deicide696/alendly, ref: LA-VERSIÓN-QUE-USAS }
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with: { node-version: 22 }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm db:backup copia.json.gz
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      - uses: actions/upload-artifact@v7
-        with: { name: copia, path: copia.json.gz, retention-days: 30, if-no-files-found: error }
-```
-
-El archivo tiene que estar en la rama principal del repositorio, la que GitHub llama _default branch_: en cualquier otra, [GitHub no corre el horario](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) y tampoco avisa. Corre la primera copia a mano desde la pestaña **Actions**, y mira al día siguiente que haya salido otra sola. Si después falla, GitHub le escribe a quien cambió por última vez el horario.
+Una copia solo entra en una base vacía, para que no pueda borrar nada. Lo que se borró después de hacerla vuelve con ella: la limpieza de cada hora lo borra otra vez si ya cumplió su plazo, y lo que alguien pidió borrar antes hay que borrarlo de nuevo en el panel.
 
 Restaura una copia de prueba antes de abrir la agenda: hasta entonces no sabes si sirve.
 

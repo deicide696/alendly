@@ -1,0 +1,1 @@
+/home/user/alendly/node_modules/.pnpm/@embedded-postgres+linux-x64@17.12.0-beta.19/node_modules/@embedded-postgres/linux-x64/native/bin/postgres "-D" "/home/user/alendly/.dev/postgres" "-p" "38095" "-c" "max_connections=400" "-c" "listen_addresses=127.0.0.1"

@@ -20,6 +20,9 @@ export async function sendMail(
       headers: {
         authorization: `Bearer ${s.env.RESEND_API_KEY}`,
         'content-type': 'application/json',
+        // A Worker sends none of its own, and Resend refuses whoever does not say who they are:
+        // https://resend.com/docs/knowledge-base/403-error-1010
+        'user-agent': 'alendly',
         'idempotency-key': id,
       },
       body: JSON.stringify({

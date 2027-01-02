@@ -1,0 +1,33 @@
+# Guarda cada día una copia de la base de datos durante 30 días. Los nombres, los correos y los
+# celulares van cifrados en ella; aun así, tenla solo en un repositorio privado.
+name: Copia de la agenda
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 8 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: CARPETA
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx alendly backup copia.json.gz
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: copia
+          path: CARPETA/copia.json.gz
+          retention-days: 30
