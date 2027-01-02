@@ -132,7 +132,7 @@ describe('a service with its own page', () => {
     expect(standing(known, 'equipos').usual).toMatchObject({ eventType: 'seguimiento-de-equipo' })
   })
 
-  test('is not named in any e-mail, not even in an address', async () => {
+  test('is not named in any e-mail of the client, not even in an address', async () => {
     await bookAsNew(w, team())
     const token = manageToken(w, EMAIL)
     const { body } = await w.api('/api/manage/cancel', { token })
@@ -148,7 +148,8 @@ describe('a service with its own page', () => {
     const canceled = w.fake.mails.filter((m) => /^Cita cancelada/.test(m.subject) && m.to === EMAIL)
     expect(canceled).toHaveLength(2)
     expect(canceled[0]!.text).toContain(`/cita#${token}`)
-    for (const mail of w.fake.mails) expect(JSON.stringify(mail)).not.toMatch(/equipo/i)
+    const received = w.fake.mails.filter((m) => m.to === EMAIL)
+    for (const mail of received) expect(JSON.stringify(mail)).not.toMatch(/equipo/i)
     for (const event of w.fake.events.values()) expect(JSON.stringify(event)).not.toMatch(/equipo/i)
     expect(lastCode(w, EMAIL)).toMatch(/^\d{6}$/)
   })

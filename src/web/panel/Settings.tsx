@@ -154,7 +154,10 @@ function Google({ state, reload }: PanelProps) {
           {error && <Notice kind="error">{error.text}</Notice>}
         </>
       ) : (
-        <p>La agenda solo ve si una hora está ocupada, y crea ahí tus citas.</p>
+        <p>
+          La agenda no ofrece las horas que ya tienes ocupadas, y crea ahí tus citas. En el aviso de
+          cada cita te dice qué más tienes ese día.
+        </p>
       )}
     </div>
   )

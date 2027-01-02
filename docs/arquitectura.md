@@ -4,25 +4,26 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 
 ## Módulos
 
-| Carpeta                 | Qué hace                                                                                                                                              |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/shared`            | Lo que usan el navegador y el Worker: el formato de la configuración (`config.ts`), el cálculo de cupos (`slots.ts`) y los tipos de la API (`api.ts`) |
-| `src/worker/routes`     | Rutas públicas, de mis citas, de la entrada (`access.ts`), del panel y de la conexión con Google Calendar                                             |
-| `src/worker/page.ts`    | La página, que sale del Worker con la marca, los tipos de cita y quién vuelve ya escritos en ella                                                     |
-| `src/worker/answers.ts` | Lo que un cliente alcanza a ver de un tipo de cita, de su cita y de sí mismo                                                                          |
-| `src/worker/visitor.ts` | La sesión de quien reserva, en una cookie, y cuándo se acaba                                                                                          |
-| `src/worker/clients.ts` | La lista de quienes ya venían y la invitación de cada uno                                                                                             |
-| `src/worker/db`         | Todas las consultas a la base. Reservar, mover y cancelar son una sola transacción cada una                                                           |
-| `src/worker/google`     | Conexión OAuth, horas ocupadas y eventos con Meet, sin librerías de Google                                                                            |
-| `src/worker/mail`       | Textos de los correos y envío por Resend                                                                                                              |
-| `src/worker/jobs.ts`    | La cola: lo que falta por hacer en Google y en el correo, con reintentos                                                                              |
-| `src/worker/crypto.ts`  | Cifrado, huellas de correo, códigos y enlaces firmados                                                                                                |
-| `src/web`               | Página de reserva, mis citas y panel, en Preact                                                                                                       |
-| `src/dev`               | Google y Resend simulados, y un Postgres local, para trabajar y probar sin cuentas                                                                    |
-| `scripts`               | `dev.ts`, `migrate.ts`, `apply-config.ts`, `backup.ts` y `new-secrets.ts`                                                                             |
-| `tests`, `e2e`          | Pruebas contra un Postgres de verdad, y recorridos en un navegador                                                                                    |
-| `config/ejemplo`        | Un profesional ficticio                                                                                                                               |
-| `migrations`            | El esquema de la base                                                                                                                                 |
+| Carpeta                     | Qué hace                                                                                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared`                | Lo que usan el navegador y el Worker: el formato de la configuración (`config.ts`), el cálculo de cupos (`slots.ts`) y los tipos de la API (`api.ts`) |
+| `src/worker/routes`         | Rutas públicas, de mis citas, de la entrada (`access.ts`), del panel y de la conexión con Google Calendar                                             |
+| `src/worker/page.ts`        | La página, que sale del Worker con la marca, los tipos de cita y quién vuelve ya escritos en ella                                                     |
+| `src/worker/answers.ts`     | Lo que un cliente alcanza a ver de un tipo de cita, de su cita y de sí mismo                                                                          |
+| `src/worker/visitor.ts`     | La sesión de quien reserva, en una cookie, y cuándo se acaba                                                                                          |
+| `src/worker/clients.ts`     | La lista de quienes ya venían y la invitación de cada uno                                                                                             |
+| `src/worker/db`             | Todas las consultas a la base. Reservar, mover y cancelar son una sola transacción cada una                                                           |
+| `src/worker/google`         | Conexión OAuth, horas ocupadas y eventos con Meet, sin librerías de Google                                                                            |
+| `src/worker/mail`           | Textos de los correos y envío por Resend                                                                                                              |
+| `src/worker/jobs.ts`        | La cola: lo que falta por hacer en Google y en el correo, con reintentos                                                                              |
+| `src/worker/host-notice.ts` | Lo que el profesional necesita saber de cada cita: quién viene, si ya ha venido y qué más tiene ese día                                               |
+| `src/worker/crypto.ts`      | Cifrado, huellas de correo, códigos y enlaces firmados                                                                                                |
+| `src/web`                   | Página de reserva, mis citas y panel, en Preact                                                                                                       |
+| `src/dev`                   | Google y Resend simulados, y un Postgres local, para trabajar y probar sin cuentas                                                                    |
+| `scripts`                   | `dev.ts`, `migrate.ts`, `apply-config.ts`, `backup.ts` y `new-secrets.ts`                                                                             |
+| `tests`, `e2e`              | Pruebas contra un Postgres de verdad, y recorridos en un navegador                                                                                    |
+| `config/ejemplo`            | Un profesional ficticio                                                                                                                               |
+| `migrations`                | El esquema de la base                                                                                                                                 |
 
 ## Tablas
 
@@ -98,3 +99,7 @@ Páginas: `/` (nuevos, y quienes ya vinieron), `/<page>` (lo mismo, para otro se
     - Si esa cuenta ya tenía datos de alguien, la página pregunta antes de unirlos, porque el enlace se pudo abrir en el dispositivo de otra persona. Un menor y un adulto que viene para sí no se unen nunca.
     - Si alguien reserva como nuevo con el celular de una persona de la lista, la página no se lo dice: cualquiera podría escribir un celular para saber si es de un cliente. Lo ve el profesional en el panel, y decide si son la misma persona.
     - Nadie autoriza por otro. La autorización de datos se pide en la primera reserva, y si es para un menor, la persona dice además que es su representante.
+25. **Del calendario se lee lo justo.** Para ofrecer cupos, Alendly pregunta qué horas están ocupadas y nada más. Los títulos los lee solo para el aviso al profesional, del día de esa cita, y no los guarda.
+    - No pide la descripción de ningún evento ni quién más va. De lo que el profesional marcó como privado, y de un calendario que no es suyo, el aviso dice solo la hora.
+    - Si Google no responde, el aviso sale sin esa parte. Un día a medias parecería un día libre.
+    - Lo que sale en un correo ya no lo borra Alendly: queda en el buzón del profesional y en Resend, y la política de privacidad del cliente debe decirlo.

@@ -364,6 +364,31 @@ export async function lastTimes(db: Database, contactId: string): Promise<PastTi
      WHERE turn <= 6 ORDER BY starts_at DESC`
 }
 
+export interface History {
+  /** Their appointments of that page that already were. */
+  past: number
+  last: number | null
+  /** The professional wrote them down as somebody who already came. */
+  before: boolean
+}
+
+export async function historyOf(
+  db: Database,
+  contactId: string | null,
+  page: string,
+  now: number,
+): Promise<History> {
+  const [history] = await db<History[]>`
+    SELECT count(b.id) AS past, max(b.starts_at) AS last, ${page} = ANY (c.client_of) AS before
+      FROM alendly.contacts c
+      LEFT JOIN (alendly.bookings b
+                 JOIN alendly.event_types t ON t.id = b.event_type_id AND t.page = ${page})
+        ON b.contact_id = c.id AND b.status = 'confirmed' AND b.ends_at <= ${now}
+     WHERE c.id = ${contactId}
+     GROUP BY c.id`
+  return history ?? { past: 0, last: null, before: false }
+}
+
 export async function bookingsOfHost(
   db: Database,
   hostId: string,

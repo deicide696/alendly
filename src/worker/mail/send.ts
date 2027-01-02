@@ -36,6 +36,12 @@ export async function sendMail(
     throw new ServiceError('mail_unreachable')
   }
   if (response.ok) return
+  // It already left, and its answer got lost. This try only says something newer, such as what the
+  // professional has that day: https://resend.com/docs/dashboard/emails/idempotency-keys
+  if (response.status === 409) {
+    const { name } = (await response.json().catch(() => ({}))) as { name?: string }
+    if (name === 'invalid_idempotent_request') return
+  }
   // 422 is an address that cannot receive: another try would fail the same.
   throw new ServiceError(`mail_${response.status}`, response.status === 422)
 }

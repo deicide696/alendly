@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon'
 import type { Interval } from '../../shared/slots.ts'
 import { ServiceError } from '../errors.ts'
 import type { Fetch } from '../services.ts'
@@ -67,6 +68,62 @@ export class GoogleCalendar {
     })
   }
 
+  /**
+   * What takes up time in a calendar, with its title. The permission covers the calendars the host
+   * owns; of any other, and of what they marked as private, only the hours are told.
+   * https://developers.google.com/workspace/calendar/api/v3/reference/events/list
+   */
+  async events(
+    calendarId: string,
+    { from, to, timeZone }: { from: number; to: number; timeZone: string },
+  ): Promise<ListedEvent[]> {
+    const query = new URLSearchParams({
+      timeMin: new Date(from).toISOString(),
+      timeMax: new Date(to).toISOString(),
+      singleEvents: 'true',
+      maxResults: '250',
+      // Never who else goes, nor what the event says inside.
+      fields:
+        'nextPageToken,items(id,status,summary,visibility,transparency,start,end,attendees(self,responseStatus))',
+    })
+    const found: ListedItem[] = []
+    for (;;) {
+      const response = await this.#call(
+        'GET',
+        `/calendars/${encodeURIComponent(calendarId)}/events?${query}`,
+      )
+      if (response.status === 403 || response.status === 404) {
+        const busy = await this.busy([calendarId], from, to)
+        return busy.map((hours) => ({ ...hours, id: '', title: '' }))
+      }
+      if (!response.ok) throw new ServiceError(`google_events_${response.status}`)
+      const page = (await response.json()) as { items?: ListedItem[]; nextPageToken?: string }
+      found.push(...(page.items ?? []))
+      if (!page.nextPageToken) break
+      query.set('pageToken', page.nextPageToken)
+    }
+    // An event of the whole day brings dates, which are of wherever the host is.
+    const at = (when: EventTime) =>
+      when.dateTime
+        ? Date.parse(when.dateTime)
+        : DateTime.fromISO(when.date!, { zone: timeZone }).toMillis()
+    return found
+      .filter(
+        (item) =>
+          item.status !== 'cancelled' &&
+          item.transparency !== 'transparent' &&
+          !item.attendees?.some((who) => who.self && who.responseStatus === 'declined'),
+      )
+      .map((item) => ({
+        id: item.id,
+        start: at(item.start),
+        end: at(item.end),
+        title: /private|confidential/.test(item.visibility ?? '')
+          ? ''
+          : (item.summary ?? '').replaceAll(/\s+/g, ' ').trim(),
+      }))
+  }
+
   async event(calendarId: string, eventId: string): Promise<GoogleEvent | null> {
     const response = await this.#call('GET', eventPath(calendarId, eventId))
     if (response.status === 404 || response.status === 410) return null
@@ -124,6 +181,28 @@ export interface GoogleEvent {
   hangoutLink?: string
   start?: { dateTime?: string }
   end?: { dateTime?: string }
+}
+
+interface EventTime {
+  dateTime?: string
+  date?: string
+}
+
+interface ListedItem {
+  id: string
+  status?: string
+  summary?: string
+  visibility?: string
+  transparency?: string
+  start: EventTime
+  end: EventTime
+  attendees?: { self?: boolean; responseStatus?: string }[]
+}
+
+/** Something of the host that takes up time. Without a title, only the hours are known. */
+export interface ListedEvent extends Interval {
+  id: string
+  title: string
 }
 
 /** The booking's own id, which is valid as an event id once the dashes are out. */

@@ -16,7 +16,8 @@ import { discreetDoorPath } from './doors.ts'
 import { ApiError, logError, ServiceError } from './errors.ts'
 import { eventIdOf } from './google/calendar.ts'
 import { calendarOf } from './google/session.ts'
-import { messages, type Appointment, type Message } from './mail/messages.ts'
+import { aboutBooking } from './host-notice.ts'
+import { messages, type About, type Appointment, type Message } from './mail/messages.ts'
 import { sendMail } from './mail/send.ts'
 import type { Services } from './services.ts'
 
@@ -108,7 +109,9 @@ async function runJob(
   // Something newer happened to the booking, and it has its own e-mails.
   if (job.revision !== booking.revision) return
 
-  const hostMail: Partial<Record<Job['kind'], (a: Appointment, url: string) => Message>> = {
+  const hostMail: Partial<
+    Record<Job['kind'], (a: Appointment, url: string, about: About) => Message>
+  > = {
     host_booked: text.hostBooked,
     host_moved: text.hostMoved,
     host_canceled: text.hostCanceled,
@@ -116,7 +119,8 @@ async function runJob(
   const toHost = hostMail[job.kind]
   if (toHost) {
     const appointment = appointmentOf(booking, host.timeZone)
-    return sendMail(s, settings, host.email, toHost(appointment, `${origin}/panel`), job.id)
+    const about = await aboutBooking(s, booking, host, await openDetails(s, booking))
+    return sendMail(s, settings, host.email, toHost(appointment, `${origin}/panel`, about), job.id)
   }
 
   if (job.kind === 'mail_canceled') {
