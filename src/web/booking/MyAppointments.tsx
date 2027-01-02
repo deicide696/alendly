@@ -1,37 +1,39 @@
 import type { MyAppointment } from '../../shared/api.ts'
-import { Button, Loading, LoadFailed, Title } from '../ui/controls.tsx'
+import { Title } from '../ui/controls.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { AppointmentCard } from './AppointmentCard.tsx'
-import { useMe } from './session.ts'
+import { Leave, RememberMe } from './ThisDevice.tsx'
+import { useVisitor } from './visitor.ts'
 
 export function MyAppointments() {
-  const { session, signIn, signOut, me } = useMe()
-  if (!session) {
+  const visitor = useVisitor()
+  if (!visitor.me) {
     return (
-      <SignIn title="Tus citas" purpose="client" onDone={signIn}>
-        <p>Escribe el correo con el que reservaste.</p>
+      <SignIn title="Tus citas" onDone={visitor.signedIn}>
+        <p>Entra con el correo o el celular con el que reservaste.</p>
       </SignIn>
     )
   }
-  if (me.error) return <LoadFailed error={me.error} retry={me.reload} />
-  if (!me.data) return <Loading />
-  const { appointments } = me.data
+  const { appointments, emailHint, person, remembered, canBook } = visitor.me
   return (
     <section class="card narrow">
       <Title>Tus citas</Title>
       {appointments.length === 0 ? (
-        <p>No hay citas próximas con este correo.</p>
+        <p>No hay citas próximas con {emailHint}.</p>
       ) : (
         <AppointmentList appointments={appointments} />
       )}
-      <p class="actions">
-        <a class="button secondary" href="/">
-          Reservar una cita
-        </a>
-        <Button kind="link" onClick={signOut}>
-          Salir
-        </Button>
-      </p>
+      {canBook.public ? (
+        <p class="actions">
+          <a class="button secondary" href="/">
+            Reservar una cita
+          </a>
+        </p>
+      ) : (
+        <p>Podrás reservar otra por esta página cuando pase tu próxima cita, o si la cancelas.</p>
+      )}
+      {person && !remembered && <RememberMe onDone={visitor.remembered} />}
+      <Leave visitor={visitor} />
     </section>
   )
 }

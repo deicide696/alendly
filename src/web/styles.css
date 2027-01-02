@@ -194,6 +194,14 @@ footer {
   justify-self: start;
   text-decoration: none;
 }
+/* As Google asks for its button: https://developers.google.com/identity/branding-guidelines */
+.button.google {
+  border-color: #747775;
+  background: #fff;
+  color: #1f1f1f;
+  font-family: Roboto, var(--font-system);
+  font-weight: 500;
+}
 .button[aria-busy='true'] {
   opacity: 0.75;
 }
@@ -277,10 +285,43 @@ input.code {
     rotate: 1turn;
   }
 }
+/* Said only when the script of the page is still not here. */
+.late {
+  color: var(--muted);
+  animation: late 0s 10s backwards;
+}
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation-duration: 3s;
   }
+}
+
+/* A line with a word in the middle, between two ways to do the same. */
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.or::before,
+.or::after {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+  content: '';
+}
+.known {
+  display: grid;
+  gap: 2px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
 /* Kinds of appointment */
@@ -592,7 +633,7 @@ summary .facts {
   .appointment .button.primary {
     flex: 1 1 100%;
   }
-  .narrow > .button.primary,
+  .narrow > .button:not(.link),
   .narrow form > .button.primary {
     justify-self: stretch;
   }

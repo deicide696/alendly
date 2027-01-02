@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { friday, MIN } from './database.ts'
-import { bookAsNew, bookingBody, createWorld, ORIGIN, signInClient, type World } from './harness.ts'
+import {
+  bookAsNew,
+  bookingBody,
+  createWorld,
+  openPage,
+  ORIGIN,
+  signInClient,
+  type World,
+} from './harness.ts'
 
 let w: World
 beforeEach(async () => {
@@ -30,6 +38,15 @@ describe('looking for a time', () => {
     expect(days['2027-01-09']).toBeUndefined() // Saturday
     // Friday opens at 8:00, busy until 10:00.
     expect(days['2027-01-08'][0]).toBe(friday('10:00'))
+  })
+
+  test('answers with the month and the next one, as far as the event type goes', async () => {
+    const december = await slots({ ...january, month: '2026-12' })
+    expect(Object.keys(december)[0]).toBe('2027-01-05')
+    // Thirty days from Monday 4 January, and nothing after.
+    expect(Object.keys(await slots()).at(-1)).toBe('2027-02-02')
+    await w.db`UPDATE alendly.event_types SET max_days_ahead = 200`
+    expect(Object.keys(await slots()).at(-1)).toBe('2027-02-26')
   })
 
   test('refuses what is not a month or a time zone', async () => {
@@ -168,17 +185,17 @@ describe('nobody learns who is a client', () => {
     expect((await slots())['2027-01-08']).toContain(friday('08:00'))
   })
 
-  test('asking for a code answers the same with any address', async () => {
+  test('asking for a code answers the same with any address or phone', async () => {
     await bookAsNew(w)
-    for (const purpose of ['client', 'host'] as const) {
-      const known = await w.api('/api/access/code', {
-        email: purpose === 'host' ? 'profesional@example.com' : 'marta@example.com',
-        purpose,
-      })
-      const unknown = await w.api('/api/access/code', { email: 'nadie@example.com', purpose })
-      expect(Object.keys(known.body)).toEqual(['id'])
-      expect(Object.keys(unknown.body)).toEqual(['id'])
-      expect(unknown.status).toBe(known.status)
+    for (const [known, unknown] of [
+      ['marta@example.com', 'nadie@example.com'],
+      ['300 000 0001', '300 999 9999'],
+    ]) {
+      const one = await w.api('/api/access/code', { to: known })
+      const other = await w.api('/api/access/code', { to: unknown })
+      expect(Object.keys(one.body)).toEqual(['id'])
+      expect(Object.keys(other.body)).toEqual(['id'])
+      expect(other.status).toBe(one.status)
     }
   })
 
@@ -191,10 +208,8 @@ describe('nobody learns who is a client', () => {
         person: { name: 'Impostor', email: 'marta@example.com', phone: '3009999999' },
       }),
     )
-    const me = await w.api('/api/me', undefined, {
-      headers: await signInClient(w, 'marta@example.com'),
-    })
-    expect(me.body.person).toEqual({ name: 'Marta Prueba', phone: '+57 300 000 0001' })
+    const { project } = await openPage(w, '/', await signInClient(w, 'marta@example.com'))
+    expect(project.me?.person).toEqual({ name: 'Marta Prueba', phoneHint: '••• 0001' })
   })
 })
 
@@ -205,13 +220,12 @@ describe('abuse', () => {
   })
 
   test('codes have a limit, and a stranger cannot use up the one of somebody else', async () => {
-    const ask = (ip: string) =>
-      w.api('/api/access/code', { email: 'marta@example.com', purpose: 'client' }, { ip })
+    const ask = (ip: string) => w.api('/api/access/code', { to: 'marta@example.com' }, { ip })
     const { id } = (await ask('192.0.2.1')).body
     const code = w.fake.mails.at(-1)!.subject.slice(0, 6)
     for (let i = 0; i < 5; i++) expect((await ask('192.0.2.66')).status).toBe(200)
     expect((await ask('192.0.2.66')).body.error).toBe('too_many_tries')
-    const verified = await w.api('/api/access/verify', { id, code, purpose: 'client' })
+    const verified = await w.api('/api/access/verify', { id, code })
     expect(verified.status).toBe(200)
     expect((await ask('192.0.2.1')).status).toBe(200)
     w.clock.now += 60 * MIN
@@ -229,14 +243,10 @@ describe('abuse', () => {
   })
 
   test('a code allows five tries', async () => {
-    const { body } = await w.api('/api/access/code', {
-      email: 'marta@example.com',
-      purpose: 'client',
-    })
+    const { body } = await w.api('/api/access/code', { to: 'marta@example.com' })
     const right = w.fake.mails.at(-1)!.subject.slice(0, 6)
     const wrong = right === '000000' ? '000001' : '000000'
-    const verify = (code: string) =>
-      w.api('/api/access/verify', { id: body.id, code, purpose: 'client' })
+    const verify = (code: string) => w.api('/api/access/verify', { id: body.id, code })
     for (let i = 0; i < 5; i++) expect((await verify(wrong)).status).toBe(401)
     expect((await verify(right)).status).toBe(401)
   })
@@ -263,7 +273,7 @@ describe('abuse', () => {
 
 describe('the page', () => {
   const html =
-    '<!doctype html><html lang="es"><head><title>Alendly</title><link rel="stylesheet" href="/assets/a.css"></head></html>'
+    '<!doctype html><html lang="es"><head><title>Alendly</title><link rel="stylesheet" href="/assets/a.css"></head><body><div id="app"></div></body></html>'
 
   beforeEach(() => {
     w.env.ASSETS = { fetch: async () => new Response(html) }
@@ -278,6 +288,23 @@ describe('the page', () => {
     )
     expect(headers.get('x-robots-tag')).toBe('noindex')
     expect(headers.get('referrer-policy')).toBe('no-referrer')
+  })
+
+  test('brings what it offers, and nothing of the e-mails', async () => {
+    const { project } = await openPage(w)
+    expect(project.eventTypes?.map((type) => type.slug)).toEqual(['primera-cita', 'cita-para-dos'])
+    expect(project.settings).not.toHaveProperty('mail')
+    expect((await openPage(w, '/panel')).project.eventTypes).toBeNull()
+  })
+
+  test('says whose it is before its script arrives, and discreetly in a chat', async () => {
+    const { body } = await w.api('/')
+    expect(body).toMatch(/<div id="app">.*Laura Ejemplo, asesora.*Cargando/)
+    expect(body).toContain('<meta property="og:title" content="Agenda de Laura Ejemplo">')
+    expect(body).toContain('<link rel="icon" href="/brand/logo.svg">')
+    for (const file of ['/favicon.ico', '/robots.txt']) {
+      expect((await w.api(file)).status).toBe(404)
+    }
   })
 
   test('a text of the project cannot open a tag', async () => {

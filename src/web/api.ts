@@ -9,40 +9,66 @@ export class CallError extends Error {
   }
 }
 
+/** How long a page waits for an answer: on a bad connection one may never arrive. */
+const WAIT = 15_000
+/** For what changes something, which also has to reach Google. */
+export const LONG_WAIT = 30_000
+
 export async function call<T>(
   path: string,
   body?: unknown,
-  options: { method?: string; session?: string | undefined; signal?: AbortSignal } = {},
+  options: { method?: string; signal?: AbortSignal; wait?: number } = {},
 ): Promise<T> {
+  const stop = new AbortController()
+  const giveUp = () => stop.abort()
+  let late = false
+  const timer = setTimeout(() => {
+    late = true
+    giveUp()
+  }, options.wait ?? WAIT)
+  options.signal?.addEventListener('abort', giveUp)
+
   let response: Response
+  let answer: unknown
   try {
     response = await fetch(`/api${path}`, {
       method: options.method ?? (body === undefined ? 'GET' : 'POST'),
-      headers: {
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(options.session ? { authorization: `Bearer ${options.session}` } : {}),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      ...(options.signal ? { signal: options.signal } : {}),
+      ...(body === undefined
+        ? {}
+        : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      signal: stop.signal,
+    })
+    answer = await response.json().catch((error: unknown) => {
+      if (response.ok || stop.signal.aborted) throw error
+      return null
     })
   } catch (error) {
     if (options.signal?.aborted) throw error
-    throw new CallError('offline')
+    throw new CallError(late ? 'slow' : 'offline')
+  } finally {
+    clearTimeout(timer)
+    options.signal?.removeEventListener('abort', giveUp)
   }
-  if (response.ok) return (await response.json()) as T
-  const failure = (await response.json().catch(() => null)) as ApiFailure | null
+  if (response.ok) return answer as T
+  const failure = answer as ApiFailure | null
   if (failure?.error === 'session_expired') dispatchEvent(new Event('session-expired'))
   throw new CallError(failure?.error ?? 'unexpected')
 }
 
 const TEXTS: Record<string, string> = {
   offline: 'No hay conexión. Revisa tu internet y vuelve a intentarlo.',
+  slow: 'La respuesta está tardando mucho. Revisa tu conexión y vuelve a intentarlo.',
   slot_taken: 'Ese horario ya no está libre. Elige otro.',
   limit_reached:
     'Ya tienes el máximo de citas próximas. Cuando pase una, o si cancelas alguna, podrás reservar otra.',
   too_many_tries: 'Hubo muchos intentos seguidos. Espera un rato y vuelve a intentarlo.',
   wrong_code: 'El código no es correcto o ya venció. Revísalo o pide otro.',
-  session_expired: 'Pasó mucho tiempo. Confirma tu correo otra vez.',
+  session_expired: 'Pasó mucho tiempo. Entra otra vez.',
+  sign_in_expired: 'Esa entrada con Google ya venció. Vuelve a intentarlo.',
+  google_unavailable: 'Google no respondió. Vuelve a intentarlo.',
+  account_not_allowed: 'Esa cuenta de Google no está habilitada para este panel. Entra con otra.',
+  account_not_trusted:
+    'Para el panel hace falta una cuenta de Gmail o de Google Workspace, porque de las demás Google no confirma el correo.',
   link_expired: 'Este enlace ya no sirve. Pide el nuevo.',
   consent_changed: 'El texto de la autorización cambió. Recarga la página para leerlo.',
   consent_missing: 'Para reservar, falta tu autorización.',

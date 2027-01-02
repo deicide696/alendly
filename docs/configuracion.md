@@ -10,7 +10,7 @@ pnpm config:apply mi-consultorio/alendly.json      # lo carga en la base de DATA
 
 Aplicarlo otra vez no duplica nada:
 
-- **Marca, textos y privacidad** siguen siempre al archivo.
+- **Marca, textos, privacidad y quién entra al panel** siguen siempre al archivo.
 - **Horario, reglas y límites** (`initial`) solo se cargan la primera vez. Después manda el panel. `--reset-rules` los devuelve a lo que dice el archivo.
 
 ## `settings`
@@ -41,7 +41,8 @@ Aplicarlo otra vez no duplica nada:
 
 ## `initial`
 
-- `host`: nombre, correo (recibe los avisos y entra al panel), zona horaria y horario semanal, donde `1` es lunes.
+- `host`: nombre, correo (recibe los avisos), zona horaria y horario semanal, donde `1` es lunes.
+- `host.googleAccounts`: las cuentas de Google que abren el panel, hasta 10. Si no lo escribes, es la de `host.email`. Tienen que ser de Gmail o de Google Workspace, porque de las demás Google no confirma el correo. Al quitar una cuenta y aplicar el archivo, su sesión se cierra.
 - `eventTypes`: cada tipo de cita. `visibility` dice si se ofrece en la página pública, en el enlace privado o en las dos.
 - `maxFutureBookings`: cuántas citas próximas puede tener una persona por cada entrada.
 

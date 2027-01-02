@@ -4,7 +4,7 @@ Publica Alendly con tus propias cuentas. Necesitas:
 
 - una cuenta de Cloudflare con el dominio donde vivirá la agenda;
 - una cuenta de [Supabase](https://supabase.com) para la base de datos;
-- una cuenta de Google, que es la dueña del calendario;
+- una cuenta de Google, de Gmail o de Google Workspace, que es la dueña del calendario y abre el panel;
 - una cuenta de [Resend](https://resend.com) para los correos.
 
 Los cuatro tienen plan gratuito, y un consultorio cabe en ellos: ver [Límites](#límites-del-plan-gratuito).
@@ -91,20 +91,29 @@ Guarda lo que imprime en un gestor de contraseñas **antes** de seguir. Con esa 
 npx wrangler secret put ALENDLY_SECRET -c wrangler.local.jsonc
 ```
 
-## 3. Google Calendar
+## 3. Google
 
-En [Google Cloud](https://console.cloud.google.com/), con la misma cuenta del calendario:
+Un mismo cliente de Google sirve para tres cosas: que tú entres al panel, conectar tu calendario y que quien reserva pueda entrar sin escribir sus datos. Sin él, el panel no abre.
+
+En [Google Cloud](https://console.cloud.google.com/):
 
 1. Crea un proyecto y activa **Google Calendar API**.
-2. Configura la pantalla de consentimiento con estos permisos: `calendar.events.freebusy`, `calendar.events.owned` y `calendar.calendarlist.readonly`.
-3. Crea un cliente OAuth de tipo **Aplicación web** con esta dirección de retorno: `https://agenda.midominio.com/api/google/callback`.
+2. Configura la pantalla de consentimiento:
+   - En el nombre de la aplicación pon el nombre discreto de tu marca, sin la profesión. Lo ve quien entra con Google, y queda en la lista de aplicaciones de su cuenta.
+   - Agrega estos permisos: `openid`, `userinfo.email`, `userinfo.profile`, `calendar.events.freebusy`, `calendar.events.owned` y `calendar.calendarlist.readonly`. Los tres del calendario solo se le piden al profesional.
+   - Escoge **External** y publícala: tiene que decir **In production**.
+3. Crea un cliente OAuth de tipo **Aplicación web** con estas dos direcciones de retorno:
+   - `https://agenda.midominio.com/entrar`
+   - `https://agenda.midominio.com/api/google/callback`
 4. Pon el identificador del cliente en `GOOGLE_CLIENT_ID` y guarda el secreto:
 
 ```sh
 npx wrangler secret put GOOGLE_CLIENT_SECRET -c wrangler.local.jsonc
 ```
 
-No dejes el proyecto en estado **Testing**: Google corta esas conexiones [a los siete días](https://support.google.com/cloud/answer/15549945) y la agenda dejaría de mostrar horarios. Si el calendario es de la misma cuenta que creó el proyecto, el modo personal que describe esa página evita ese corte y la verificación. Si es de otra cuenta, publícalo **In production**: sin verificar, Google muestra una advertencia antes de aceptar y permite hasta 100 personas.
+Los otros dos [estados del proyecto](https://support.google.com/cloud/answer/15549945) no sirven aquí. En **Testing**, Google corta la conexión con el calendario a los siete días y la agenda deja de mostrar horarios. En el modo **Personal** solo entra la cuenta que creó el proyecto, así que nadie más podría usar Google para reservar, y no se puede deshacer.
+
+Sin verificar el proyecto, Google le muestra una advertencia a quien conecta su calendario, una sola vez, y deja conectar [hasta 100 cuentas](https://support.google.com/cloud/answer/7454865). Entrar para reservar no pide el calendario: no lleva esa advertencia ni cuenta en ese límite. Mientras no verifiques la marca, Google puede mostrar tu dominio en lugar del nombre.
 
 ## 4. Correos
 
@@ -132,9 +141,9 @@ pnpm config:apply mi-consultorio/alendly.json
 pnpm run deploy -c wrangler.local.jsonc
 ```
 
-El primer `secret put` crea el Worker si todavía no existe. Después entra a `https://agenda.midominio.com/panel` con el correo de `initial.host.email` y conecta Google Calendar. Hasta ese momento la página no muestra horarios.
+El primer `secret put` crea el Worker si todavía no existe. Después entra a `https://agenda.midominio.com/panel` con tu cuenta de Google, que es la de `initial.host.googleAccounts` o, si no lo escribiste, la de `initial.host.email`, y conecta Google Calendar. Hasta ese momento la página no muestra horarios.
 
-Antes de compartir la dirección, haz el recorrido desde un celular: reserva, revisa que el correo y el evento con Meet lleguen, mueve la cita y cancélala.
+Antes de compartir la dirección, haz el recorrido desde un celular: reserva escribiendo los datos, revisa que el correo y el evento con Meet lleguen, mueve la cita y cancélala. Hazlo otra vez con «Continuar con Google», desde una cuenta que no sea la tuya.
 
 ## Actualizar
 

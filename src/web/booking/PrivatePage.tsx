@@ -1,14 +1,15 @@
 import { project } from '../project.ts'
-import { Button, Loading, LoadFailed, Notice, Title } from '../ui/controls.tsx'
+import { Notice, Title } from '../ui/controls.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { BookingFlow } from './BookingFlow.tsx'
 import { AppointmentList } from './MyAppointments.tsx'
-import { useMe } from './session.ts'
+import { Leave } from './ThisDevice.tsx'
+import { useVisitor } from './visitor.ts'
 
-/** For whoever already comes: with the private link and a code, nobody types their data again. */
+/** For whoever already comes: with the private link, and saying who they are, nobody types again. */
 export function PrivatePage() {
   const privateToken = location.hash.slice(1)
-  const { session, signIn, signOut, me } = useMe()
+  const visitor = useVisitor()
 
   if (!privateToken) {
     return (
@@ -18,16 +19,14 @@ export function PrivatePage() {
       </section>
     )
   }
-  if (!session) {
+  if (!visitor.me) {
     return (
-      <SignIn title="Reserva tu próxima cita" purpose="client" onDone={signIn}>
+      <SignIn title="Reserva tu próxima cita" onDone={visitor.signedIn}>
         <p>{project.settings.texts.privateWelcome}</p>
       </SignIn>
     )
   }
-  if (me.error) return <LoadFailed error={me.error} retry={me.reload} />
-  if (!me.data) return <Loading />
-  const { person, appointments } = me.data
+  const { person, appointments } = visitor.me
   return (
     <BookingFlow
       title={person ? `Hola, ${person.name.split(' ')[0]}` : 'Reserva tu cita'}
@@ -44,14 +43,9 @@ export function PrivatePage() {
           )}
         </>
       }
-      after={
-        <p class="actions">
-          <Button kind="link" onClick={signOut}>
-            Salir
-          </Button>
-        </p>
-      }
-      private={{ privateToken, session, me: me.data, onBooked: me.reload, onExpired: signOut }}
+      after={<Leave visitor={visitor} />}
+      privateToken={privateToken}
+      visitor={visitor}
     />
   )
 }

@@ -248,7 +248,8 @@ function SignOut({ state, reload }: PanelProps) {
     <div class="card">
       <h2>Tu sesión</h2>
       <p>
-        Entraste como {state.host.email}. Al cerrar la sesión, se cierra en todos tus dispositivos.
+        Entraste como {state.host.account}. Al cerrar la sesión, se cierra en todos tus
+        dispositivos.
       </p>
       {error && <Notice kind="error">{error.text}</Notice>}
       <Button

@@ -137,18 +137,18 @@ describe('connecting', () => {
   test('needs the session that started it, within ten minutes', async () => {
     const headers = await signInHost(w)
     const state = encodeURIComponent((await start(headers)).searchParams.get('state')!)
-    expect(await back(`code=x&state=mentira`, headers)).toContain('google=vencido')
+    expect(await back(`code=laura&state=mentira`, headers)).toContain('google=vencido')
     expect(await back(`error=access_denied&state=${state}`, headers)).toContain('google=cancelado')
-    expect((await w.api(`/api/google/callback?code=x&state=${state}`)).status).toBe(401)
+    expect((await w.api(`/api/google/callback?code=laura&state=${state}`)).status).toBe(401)
     w.clock.now += 10 * MIN
-    expect(await back(`code=x&state=${state}`, headers)).toContain('google=vencido')
+    expect(await back(`code=laura&state=${state}`, headers)).toContain('google=vencido')
   })
 
   test('a permission left unticked is not a connection', async () => {
     const headers = await signInHost(w)
     w.fake.grantedScopes = 'openid email'
     const state = encodeURIComponent((await start(headers)).searchParams.get('state')!)
-    expect(await back(`code=x&state=${state}`, headers)).toContain('google=permisos')
+    expect(await back(`code=laura&state=${state}`, headers)).toContain('google=permisos')
   })
 
   test('writes the appointments that were waiting for a calendar', async () => {

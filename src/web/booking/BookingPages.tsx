@@ -12,8 +12,8 @@ const PAGES: Record<string, () => preact.JSX.Element> = {
   '/cita': ManagePage,
 }
 
-export function BookingPages() {
-  const Page = PAGES[location.pathname] ?? NotFound
+export function BookingPages({ path }: { path: string }) {
+  const Page = PAGES[path] ?? NotFound
   return (
     <Shell>
       <Page />

@@ -46,7 +46,7 @@ test('nor do the logs, when everything fails', async () => {
   await w.api('/api/bookings', bookingBody())
   w.fake.failing = { mail: 500 }
   await w.api('/api/bookings', bookingBody())
-  await w.api('/api/access/code', { email: person.email, purpose: 'client' })
+  await w.api('/api/access/code', { to: person.email })
   await w.pass(60 * MIN)
   expect(lines.length).toBeGreaterThan(3)
   expect(lines.join('\n')).not.toMatch(/marta|300 000|meet\.google|@/i)
@@ -65,6 +65,7 @@ test('what leaves for a mailbox or a calendar never says what the appointment is
     {},
     { headers: await signInHost(w) },
   )
+  await w.api('/api/access/code', { to: person.email })
   const texts = [
     ...w.fake.mails.map((m) => `${m.subject} ${m.text} ${m.html}`),
     ...[...w.fake.events.values()].map((e) => `${e.summary} ${e.description}`),
@@ -104,7 +105,7 @@ test('twelve months after the last appointment, who came is erased', async () =>
 })
 
 test('the hourly cleaning takes away codes, counters and old jobs', async () => {
-  await w.api('/api/access/code', { email: person.email, purpose: 'client' })
+  await w.api('/api/access/code', { to: person.email })
   w.clock.now += 8 * 1440 * MIN
   await withServices(w.env, w.runtime, clean)
   for (const table of ['access_codes', 'rate_limits', 'jobs']) {

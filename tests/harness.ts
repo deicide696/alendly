@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { FakeServices } from '../src/dev/fake-services.ts'
+import type { PublicProject } from '../src/shared/api.ts'
 import { createApp } from '../src/worker/app.ts'
 import type { Database } from '../src/worker/db/client.ts'
 import type { Env } from '../src/worker/env.ts'
@@ -37,6 +39,8 @@ export interface Answer {
   headers: Headers
 }
 
+const PAGE = readFileSync('index.html', 'utf8')
+
 /** A whole Alendly over a real Postgres, with the example professional and a clock of its own. */
 export async function createWorld(options: { connected?: boolean } = {}): Promise<World> {
   const { db, workerUrl, backupUrl } = await openDatabase()
@@ -46,6 +50,7 @@ export async function createWorld(options: { connected?: boolean } = {}): Promis
   const runtime = createRuntime({ fetch: fake.fetch, now: () => clock.now })
   const env: Env = {
     HYPERDRIVE: { connectionString: workerUrl },
+    ASSETS: { fetch: async () => new Response(PAGE) },
     ENVIRONMENT: 'development',
     DEV_SERVICES_ORIGIN: 'http://fake',
     DEFAULT_PROJECT: 'ejemplo',
@@ -106,20 +111,53 @@ export async function createWorld(options: { connected?: boolean } = {}): Promis
   return world
 }
 
-/** Signs in to the panel with the code of the e-mail and returns the cookie. */
-export async function signInHost(w: World): Promise<Record<string, string>> {
-  const email = 'profesional@example.com'
-  const asked = await w.api('/api/access/code', { email, purpose: 'host' })
-  const code = lastCode(w, email)
-  const verified = await w.api('/api/access/verify', { id: asked.body.id, code, purpose: 'host' })
-  return { cookie: verified.headers.get('set-cookie')!.split(';')[0]! }
+/** What a page brings written inside, for whoever comes with those cookies. */
+export async function openPage(
+  w: World,
+  path = '/',
+  headers: Record<string, string> = {},
+): Promise<{ project: PublicProject; headers: Headers }> {
+  const page = await w.api(path, undefined, { headers })
+  return {
+    project: JSON.parse(page.body.match(/id="project">(.*?)<\/script>/)[1]),
+    headers: page.headers,
+  }
 }
 
-export async function signInClient(w: World, email: string): Promise<Record<string, string>> {
-  const asked = await w.api('/api/access/code', { email, purpose: 'client' })
+/** The trip to Google and back, as one of the people of the fake one. */
+export async function googleSignIn(
+  w: World,
+  who: 'client' | 'host',
+  account: string,
+): Promise<Answer> {
+  const start = await w.api('/api/google/sign-in', { for: who })
+  const state = new URL(start.body.url).searchParams.get('state')!
+  return w.api('/api/google/sign-in/finish', { state, code: account }, { headers: cookies(start) })
+}
+
+/** Signs in to the panel and returns the cookie. */
+export async function signInHost(w: World): Promise<Record<string, string>> {
+  return cookies(await googleSignIn(w, 'host', 'laura'))
+}
+
+/** Signs a client in with the code of the e-mail, which `to` may name by its phone. */
+export async function signInClient(
+  w: World,
+  email: string,
+  to = email,
+): Promise<Record<string, string>> {
+  const asked = await w.api('/api/access/code', { to })
   const code = lastCode(w, email)
-  const verified = await w.api('/api/access/verify', { id: asked.body.id, code, purpose: 'client' })
-  return { authorization: `Bearer ${verified.body.session}` }
+  return cookies(await w.api('/api/access/verify', { id: asked.body.id, code }))
+}
+
+/** What the browser would send back after that answer. */
+export function cookies(answer: { headers: Headers }): Record<string, string> {
+  const kept = answer.headers
+    .getSetCookie()
+    .filter((cookie) => !/max-age=0/i.test(cookie))
+    .map((cookie) => cookie.split(';')[0]!)
+  return { cookie: kept.join('; ') }
 }
 
 export function lastCode(w: World, email: string): string {
@@ -132,7 +170,7 @@ export async function connectGoogle(w: World): Promise<void> {
   const start = await w.api('/api/google/start', undefined, { headers })
   const state = new URL(start.headers.get('location')!).searchParams.get('state')!
   const back = await w.api(
-    `/api/google/callback?code=fake&state=${encodeURIComponent(state)}`,
+    `/api/google/callback?code=laura&state=${encodeURIComponent(state)}`,
     undefined,
     { headers },
   )

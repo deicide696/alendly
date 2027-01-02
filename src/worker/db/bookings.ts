@@ -45,7 +45,7 @@ export interface NewBooking {
   /** Hosts whose hours and calendar were just read as free at that time. */
   freeHosts: string[]
   startsAt: number
-  contact: { id: string; emailFp: string; dataEnc: string; update: boolean }
+  contact: { id: string; emailFp: string; phoneFp: string; dataEnc: string; update: boolean }
   detailsEnc: string
   clientTimeZone: string
   idempotencyKey: string
@@ -79,12 +79,14 @@ export async function book(db: Database, input: NewBooking): Promise<BookResult>
     const results = await Promise.all([
       contact.update
         ? tx`
-            UPDATE alendly.contacts SET data_enc = ${contact.dataEnc}, updated_at = ${now}
+            UPDATE alendly.contacts
+               SET data_enc = ${contact.dataEnc}, phone_fp = ${contact.phoneFp}, updated_at = ${now}
              WHERE id = ${contact.id}`
         : tx`
-            INSERT INTO alendly.contacts (id, project_id, email_fp, data_enc, created_at, updated_at)
-            VALUES (${contact.id}, ${input.projectId}, ${contact.emailFp}, ${contact.dataEnc},
-                    ${now}, ${now})
+            INSERT INTO alendly.contacts
+              (id, project_id, email_fp, phone_fp, data_enc, created_at, updated_at)
+            VALUES (${contact.id}, ${input.projectId}, ${contact.emailFp}, ${contact.phoneFp},
+                    ${contact.dataEnc}, ${now}, ${now})
             ON CONFLICT DO NOTHING`,
       tx`
         WITH

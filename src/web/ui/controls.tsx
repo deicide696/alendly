@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { codeOf, textOf } from '../api.ts'
 
 export function Notice({
@@ -62,6 +62,14 @@ export function Button({
   )
 }
 
+export function Back({ onClick }: { onClick: () => void }) {
+  return (
+    <Button kind="link" class="back" onClick={onClick}>
+      ‹ Volver
+    </Button>
+  )
+}
+
 interface FieldProps {
   label: string
   hint?: string
@@ -72,7 +80,7 @@ interface FieldProps {
   required?: boolean
   readOnly?: boolean
   autoComplete?: string
-  inputMode?: 'numeric'
+  inputMode?: 'numeric' | 'email'
   pattern?: string
   title?: string
   minLength?: number
@@ -153,11 +161,22 @@ export function useAction() {
   return { busy, error, run, clear: () => setError(null) }
 }
 
-/** Reads something when the page needs it, and again with `reload`. */
-export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[]) {
-  const [state, setState] = useState<{ data?: T; error?: unknown }>({})
+/** Reads something when the page needs it, unless it came with the page, and again with `reload`. */
+export function useLoad<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  deps: unknown[],
+  already?: T,
+) {
+  const [state, setState] = useState<{ data?: T; error?: unknown }>(
+    already === undefined ? {} : { data: already },
+  )
   const [times, setTimes] = useState(0)
+  const skip = useRef(already !== undefined)
   useEffect(() => {
+    if (skip.current) {
+      skip.current = false
+      return
+    }
     const stop = new AbortController()
     load(stop.signal).then(
       (data) => !stop.signal.aborted && setState({ data }),
@@ -165,10 +184,26 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, deps: unkn
     )
     return () => stop.abort()
   }, [...deps, times])
-  return { ...state, reload: () => setTimes((n) => n + 1) }
+  const reload = () => {
+    // What failed goes away, so it is clear that it is trying again.
+    setState((now) => (now.error ? {} : now))
+    setTimes((n) => n + 1)
+  }
+  return { ...state, reload }
 }
 
+/** It tries again by itself as soon as there is a connection. */
 export function LoadFailed({ error, retry }: { error: unknown; retry: () => void }) {
+  // Not at once: a phone says that it is online a little before it can reach anything.
+  useLayoutEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const soon = () => (timer = setTimeout(retry, 500))
+    addEventListener('online', soon)
+    return () => {
+      clearTimeout(timer)
+      removeEventListener('online', soon)
+    }
+  }, [])
   return (
     <Notice kind="error">
       <p>{textOf(error)}</p>

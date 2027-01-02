@@ -107,3 +107,25 @@ test('an authorization text already used needs a new version to change', async (
   )
   expect(await db`SELECT version FROM alendly.consent_texts`).toHaveLength(2)
 })
+
+test('the file says who enters the panel, and nobody reads it in the page', async () => {
+  const { db } = await openDatabase()
+  const accounts = async () => {
+    const [row] = await db`
+      SELECT google_accounts AS accounts,
+             (SELECT settings::text FROM alendly.projects) LIKE '%panel@%' AS shown
+        FROM alendly.hosts`
+    return row
+  }
+  // Without a list, the mailbox that gets the notices.
+  expect(await accounts()).toEqual({ accounts: ['profesional@example.com'], shown: false })
+  const named = ['Panel@Example.com', 'laura.panel@gmail.com']
+  await apply(
+    db,
+    changed((c) => (c.initial.host.googleAccounts = named)),
+  )
+  expect(await accounts()).toEqual({
+    accounts: ['panel@example.com', 'laurapanel@gmail.com'],
+    shown: false,
+  })
+})

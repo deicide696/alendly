@@ -1,54 +1,68 @@
 import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
-import type { BookingAnswer, MeAnswer, PublicEventType, SlotsAnswer } from '../../shared/api.ts'
+import { useEffect, useState } from 'preact/hooks'
+import type { BookingAnswer, PublicEventType, SlotsAnswer } from '../../shared/api.ts'
 import { call } from '../api.ts'
+import { dropPersonFromGoogle, personFromGoogle } from '../google.ts'
 import { myTimeZone, project, whatsappUrl } from '../project.ts'
-import { Button, Loading, LoadFailed, Notice, Title, useLoad } from '../ui/controls.tsx'
+import { Back, Button, Loading, LoadFailed, Notice, Title, useLoad } from '../ui/controls.tsx'
+import { GoogleButton, googleWorksHere } from '../ui/GoogleButton.tsx'
+import { SignIn } from '../ui/SignIn.tsx'
 import { SlotPicker } from '../ui/SlotPicker.tsx'
 import { useSearch } from '../url.ts'
 import { AppointmentCard, Summary } from './AppointmentCard.tsx'
 import { DetailsForm, emptyForm } from './DetailsForm.tsx'
-
-export interface PrivateDoor {
-  privateToken: string
-  session: string
-  me: MeAnswer
-  onBooked: () => void
-  onExpired: () => void
-}
+import { AppointmentList } from './MyAppointments.tsx'
+import { RememberMe } from './ThisDevice.tsx'
+import type { Visitor } from './visitor.ts'
 
 /** What kind of appointment, when, and who comes. The same three steps for both doors. */
 export function BookingFlow({
   title,
   intro,
   after,
-  private: door,
+  privateToken,
+  visitor,
 }: {
   title: string
   intro: ComponentChildren
   after?: ComponentChildren
-  private?: PrivateDoor
+  privateToken?: string
+  visitor: Visitor
 }) {
   const [search, go] = useSearch()
   const [timeZone, setTimeZone] = useState(myTimeZone)
-  const [form, setForm] = useState(emptyForm)
+  const [form, setForm] = useState(() => ({ ...emptyForm, ...personFromGoogle() }))
   const [result, setResult] = useState<{ answer: BookingAnswer; email: string } | null>(null)
-  const privateToken = door?.privateToken
+  const { me } = visitor
   const types = useLoad(
     (signal) =>
       call<{ eventTypes: PublicEventType[] }>('/event-types', { privateToken }, { signal }),
     [privateToken],
+    // The public ones came with the page.
+    privateToken || !project.eventTypes ? undefined : { eventTypes: project.eventTypes },
   )
 
+  const entering = search.has('entrar')
+  useEffect(() => {
+    if (entering && me) go({ entrar: null }, { replace: true })
+  }, [entering, me])
+  useEffect(() => {
+    if (me?.googleName && !me.person) setForm((now) => ({ ...now, name: me.googleName! }))
+  }, [me])
+
   if (search.has('listo')) {
+    const agenda = privateToken ? `/privado#${privateToken}` : '/citas'
+    return <Done result={result} agenda={agenda} remembered={me?.remembered === true} />
+  }
+  if (entering && !me) {
     return (
-      <Done
-        result={result}
-        onAgain={() => {
-          door?.onBooked()
-          go({ listo: null, tipo: null, hora: null })
-        }}
-      />
+      <SignIn
+        title="Qué bueno verte de nuevo"
+        onDone={visitor.signedIn}
+        onBack={() => go({ entrar: null })}
+      >
+        <p>Entra y solo confirmas tus datos: no tienes que volver a escribirlos.</p>
+      </SignIn>
     )
   }
   if (types.error) return <LoadFailed error={types.error} retry={types.reload} />
@@ -61,6 +75,17 @@ export function BookingFlow({
         <Title>{title}</Title>
         {intro}
         <Notice>En este momento no hay citas para reservar por aquí.</Notice>
+      </section>
+    )
+  }
+  if (me && !me.canBook[privateToken ? 'private' : 'public']) {
+    return (
+      <section class="card narrow">
+        <Title>{title}</Title>
+        <h2>Tus próximas citas</h2>
+        <AppointmentList appointments={me.appointments} />
+        <p>Podrás reservar otra por esta página cuando pase tu próxima cita, o si la cancelas.</p>
+        {after}
       </section>
     )
   }
@@ -84,6 +109,14 @@ export function BookingFlow({
             </li>
           ))}
         </ul>
+        {!me && (
+          <p>
+            ¿Ya has reservado antes?{' '}
+            <Button kind="link" onClick={() => go({ entrar: '1' })}>
+              Entra y solo confirma tus datos
+            </Button>
+          </p>
+        )}
         {after}
       </section>
     )
@@ -121,18 +154,21 @@ export function BookingFlow({
   return (
     <section class="card narrow">
       <Back onClick={() => go({ hora: null })} />
-      <Title key="who">{door?.me.person ? 'Confirma tu cita' : 'Tus datos'}</Title>
+      <Title key={me ? 'known' : 'who'}>{me?.person ? 'Confirma tus datos' : 'Tus datos'}</Title>
       <Summary eventType={eventType} startsAt={startsAt} timeZone={timeZone} />
+      {!me && <Shortcuts onEnter={() => go({ entrar: '1' })} />}
       <DetailsForm
         eventType={eventType}
         startsAt={startsAt}
         timeZone={timeZone}
-        door={door}
+        privateToken={privateToken}
+        visitor={visitor}
         form={form}
         onForm={setForm}
         onChooseAgain={chooseAgain}
         onDone={(answer) => {
           setResult({ answer, email: form.email })
+          dropPersonFromGoogle()
           go({ listo: '1' }, { replace: true })
         }}
       />
@@ -140,21 +176,31 @@ export function BookingFlow({
   )
 }
 
-function Back({ onClick }: { onClick: () => void }) {
+/** What saves typing the form, before the form. */
+function Shortcuts({ onEnter }: { onEnter: () => void }) {
+  if (personFromGoogle()) {
+    return <Notice>Trajimos tu nombre y tu correo de Google. Completa lo que falta.</Notice>
+  }
   return (
-    <Button kind="link" class="back" onClick={onClick}>
-      ‹ Volver
-    </Button>
+    <>
+      {googleWorksHere && <GoogleButton who="client" />}
+      <Button onClick={onEnter}>Ya he reservado antes</Button>
+      <p class="or">o escribe tus datos</p>
+    </>
   )
 }
 
 function Done({
   result,
-  onAgain,
+  agenda,
+  remembered,
 }: {
   result: { answer: BookingAnswer; email: string } | null
-  onAgain: () => void
+  /** Where their appointments are. */
+  agenda: string
+  remembered: boolean
 }) {
+  const [later, setLater] = useState(false)
   const { afterBooking } = project.settings.texts
   const whatsapp = whatsappUrl()
   if (result?.answer.outcome === 'booked') {
@@ -164,8 +210,11 @@ function Done({
         <AppointmentCard appointment={result.answer.appointment} />
         <p>También te enviamos un correo con el enlace de la videollamada.</p>
         {afterBooking && <p>{afterBooking}</p>}
+        {!remembered && !later && <RememberMe onNo={() => setLater(true)} />}
         <p class="actions">
-          <Button onClick={onAgain}>Ver mis citas</Button>
+          <a class="button secondary" href={agenda}>
+            Ver mis citas
+          </a>
         </p>
       </section>
     )

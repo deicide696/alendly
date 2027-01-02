@@ -1,10 +1,10 @@
-import { useMemo } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import type { BookingAnswer, BookingRequest, PublicEventType } from '../../shared/api.ts'
-import { call } from '../api.ts'
+import { call, LONG_WAIT } from '../api.ts'
 import { project } from '../project.ts'
 import { Button, Check, Field, Notice, useAction } from '../ui/controls.tsx'
 import { useTurnstile } from '../ui/turnstile.tsx'
-import type { PrivateDoor } from './BookingFlow.tsx'
+import type { Visitor } from './visitor.ts'
 
 export const emptyForm = {
   name: '',
@@ -18,11 +18,18 @@ export const emptyForm = {
   consent: false,
 }
 
+const PHONE = {
+  autoComplete: 'tel',
+  pattern: '\\+?[\\d\\s\\(\\)\\-]{7,20}',
+  title: 'Un número de teléfono, con el código del país si es de otro país',
+}
+
 export function DetailsForm({
   eventType,
   startsAt,
   timeZone,
-  door,
+  privateToken,
+  visitor,
   form,
   onForm,
   onChooseAgain,
@@ -31,7 +38,8 @@ export function DetailsForm({
   eventType: PublicEventType
   startsAt: number
   timeZone: string
-  door: PrivateDoor | undefined
+  privateToken: string | undefined
+  visitor: Visitor
   form: typeof emptyForm
   onForm: (form: typeof emptyForm) => void
   onChooseAgain: () => void
@@ -42,17 +50,24 @@ export function DetailsForm({
   const { busy, error, run } = useAction()
   const turnstile = useTurnstile()
 
-  const known = door?.me.person ?? null
+  const { me } = visitor
+  const known = me?.person ?? null
+  // What a visitor changes of what is already known. `null` while they only confirm it.
+  const [changes, setChanges] = useState<{ name: string; phone: string } | null>(null)
   const forMinor = privacy.minors === 'guardian' && form.forMinor
-  const asksConsent = !door || door.me.needsConsent || forMinor
+  const asksConsent = !me || me.needsConsent || forMinor
   const request: Omit<BookingRequest, 'idempotencyKey' | 'turnstileToken'> = {
     eventType: eventType.slug,
     startsAt,
     timeZone,
-    privateToken: door?.privateToken,
+    privateToken,
     person: known
-      ? undefined
-      : { name: form.name, phone: form.phone, ...(door ? {} : { email: form.email }) },
+      ? changes
+        ? { name: changes.name, ...(changes.phone ? { phone: changes.phone } : {}) }
+        : undefined
+      : me
+        ? { name: form.name, phone: form.phone }
+        : { name: form.name, phone: form.phone, email: form.email },
     ...(forMinor ? { minorName: form.minorName, guardian: form.guardian } : {}),
     ...(eventType.allowCompanion && form.withCompanion
       ? { companionEmail: form.companionEmail }
@@ -64,14 +79,9 @@ export function DetailsForm({
 
   const submit = () =>
     run(async () => {
-      const turnstileToken = door ? undefined : await turnstile.prove()
-      onDone(
-        await call<BookingAnswer>(
-          '/bookings',
-          { ...request, idempotencyKey, turnstileToken },
-          { session: door?.session },
-        ),
-      )
+      const turnstileToken = me ? undefined : await turnstile.prove()
+      const body = { ...request, idempotencyKey, turnstileToken }
+      onDone(await call<BookingAnswer>('/bookings', body, { wait: LONG_WAIT }))
     })
 
   return (
@@ -81,6 +91,44 @@ export function DetailsForm({
         void submit()
       }}
     >
+      {me && (
+        <div class="known">
+          {known && !changes && <strong>{known.name}</strong>}
+          <span>{me.emailHint}</span>
+          {known && !changes && <span>Celular {known.phoneHint}</span>}
+          <p class="actions">
+            {known && !changes && (
+              <Button kind="link" onClick={() => setChanges({ name: known.name, phone: '' })}>
+                Cambiar
+              </Button>
+            )}
+            <Button kind="link" onClick={() => void run(() => visitor.forget())}>
+              No soy yo
+            </Button>
+          </p>
+        </div>
+      )}
+      {known && changes && (
+        <>
+          <Field
+            label="Nombre"
+            value={changes.name}
+            onValue={(name) => setChanges({ ...changes, name })}
+            autoComplete="name"
+            minLength={2}
+            maxLength={100}
+            required
+          />
+          <Field
+            label="Celular"
+            hint={`Déjalo vacío para seguir con el ${known.phoneHint}.`}
+            type="tel"
+            value={changes.phone}
+            onValue={(phone) => setChanges({ ...changes, phone })}
+            {...PHONE}
+          />
+        </>
+      )}
       {!known && (
         <>
           <Field
@@ -92,7 +140,7 @@ export function DetailsForm({
             maxLength={100}
             required
           />
-          {!door && (
+          {!me && (
             <Field
               label="Correo"
               hint="Ahí llegan la confirmación y el enlace de la videollamada."
@@ -108,9 +156,7 @@ export function DetailsForm({
             type="tel"
             value={form.phone}
             onValue={(phone) => set({ phone })}
-            autoComplete="tel"
-            pattern="\+?[\d\s\(\)\-]{7,20}"
-            title="Un número de teléfono, con el código del país si es de otro país"
+            {...PHONE}
             required
           />
         </>
@@ -177,8 +223,13 @@ export function DetailsForm({
           {error.code === 'slot_taken' && (
             <Button onClick={onChooseAgain}>Elegir otro horario</Button>
           )}
-          {error.code === 'session_expired' && door && (
-            <Button onClick={door.onExpired}>Confirmar mi correo</Button>
+          {error.code === 'session_expired' && (
+            <Button onClick={visitor.expired}>Entrar otra vez</Button>
+          )}
+          {error.code === 'limit_reached' && (
+            <a class="button secondary" href="/citas">
+              Ver mis citas
+            </a>
           )}
         </Notice>
       )}

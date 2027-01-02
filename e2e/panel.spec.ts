@@ -28,8 +28,17 @@ test('la profesional ve una cita, la mueve, la cancela y borra los datos', async
 })
 
 test('un día cerrado deja de ofrecerse', async ({ page }) => {
+  const days = page.locator('.days button:enabled')
   await page.goto('/?tipo=primera-cita')
-  const day = page.locator('.days button:enabled').nth(1)
+  await expect(days.first()).toBeVisible()
+  // On the last days of a month, the one to close is in the next.
+  const monthEnds = (await days.count()) < 2
+  const seeMonth = async () => {
+    if (monthEnds) await page.getByRole('button', { name: 'Mes siguiente' }).click()
+    await expect(days.first()).toBeVisible()
+  }
+  await seeMonth()
+  const day = days.nth(1)
   const label = (await day.getAttribute('aria-label'))!
   await day.click()
   await pickTime(page)
@@ -43,7 +52,7 @@ test('un día cerrado deja de ofrecerse', async ({ page }) => {
   await expect(page.getByText('Guardamos tu horario.')).toBeVisible()
 
   await page.goto('/?tipo=primera-cita')
-  await expect(page.locator('.days button:enabled').first()).toBeVisible()
+  await seeMonth()
   await expect(
     page.locator('.days').getByRole('button', { name: label, exact: true }),
   ).toBeDisabled()

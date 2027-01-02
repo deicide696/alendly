@@ -1,4 +1,3 @@
-import { CODE_DIGITS } from '../shared/api.ts'
 import type { ProjectSettings } from '../shared/config.ts'
 import { MINUTE } from '../shared/slots.ts'
 import { connectionOf, hostById, type Host } from './db/agenda.ts'
@@ -79,9 +78,9 @@ async function runJob(
     case 'mail_code': {
       const code = await accessCodeById(s.db, job.access_code_id!)
       if (!code || code.expires_at <= s.now) return
-      const email = await s.vault.open<string>('code', code.id, code.email_enc)
+      const email = await s.vault.open<string | null>('code', code.id, code.email_enc)
       if (!email) return
-      const digits = await s.vault.accessCode(code.id, CODE_DIGITS[code.purpose])
+      const digits = await s.vault.accessCode(code.id)
       return sendMail(s, settings, email, text.code(digits), job.id)
     }
 

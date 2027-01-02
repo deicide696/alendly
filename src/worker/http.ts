@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
+import { mailbox } from './crypto.ts'
 import { hostById, type EventType, type Host } from './db/agenda.ts'
 import { withinLimit } from './db/people.ts'
 import { findProject, type Project } from './db/projects.ts'
@@ -11,7 +12,7 @@ import { createServices, type Runtime, type Services } from './services.ts'
 
 export type App = {
   Bindings: Env
-  Variables: { s: Services; project: Project; host: Host; queued?: boolean }
+  Variables: { s: Services; project: Project; host: Host; account: string; queued?: boolean }
 }
 export type Ctx = Context<App>
 
@@ -117,40 +118,26 @@ export function opensThrough(eventType: EventType, door: Door): boolean {
   return eventType.active && (door === 'public' ? eventType.inPublic : eventType.inPrivate)
 }
 
-const CLIENT_SESSION = 60 * 60_000
 const HOST_SESSION = 12 * 60 * 60_000
 const HOST_COOKIE = 'alendly_panel'
 
-export async function openClientSession(c: Ctx, email: string): Promise<string> {
-  const s = c.get('s')
-  return s.vault.seal('session', `client:${c.get('project').id}`, {
-    email,
-    expiresAt: s.now + CLIENT_SESSION,
-  })
+interface HostSession {
+  hostId: string
+  version: number
+  /** The Google account they came in with. */
+  account: string
+  expiresAt: number
 }
 
-/** The e-mail this person proved to be theirs, if they did. */
-export async function clientEmail(c: Ctx): Promise<string | null> {
-  const token = c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1]
-  if (!token) return null
+export async function openHostSession(c: Ctx, host: Host, account: string): Promise<void> {
   const s = c.get('s')
-  const session = await s.vault.open<{ email: string; expiresAt: number }>(
-    'session',
-    `client:${c.get('project').id}`,
-    token,
-  )
-  if (!session || session.expiresAt <= s.now) throw new ApiError(401, 'session_expired')
-  return session.email
-}
-
-export async function openHostSession(c: Ctx, host: Host): Promise<void> {
-  const s = c.get('s')
-  const sealed = await s.vault.seal('session', `host:${host.projectId}`, {
+  const session: HostSession = {
     hostId: host.id,
     version: host.sessionVersion,
+    account,
     expiresAt: s.now + HOST_SESSION,
-  })
-  setCookie(c, HOST_COOKIE, sealed, {
+  }
+  setCookie(c, HOST_COOKIE, await s.vault.seal('session', `host:${host.projectId}`, session), {
     httpOnly: true,
     secure: true,
     // Lax, and not Strict, so it comes along when Google sends the host back.
@@ -169,17 +156,19 @@ export const hostOnly: MiddlewareHandler<App> = async (c, next) => {
   const project = c.get('project')
   const sealed = getCookie(c, HOST_COOKIE)
   const session = sealed
-    ? await s.vault.open<{ hostId: string; version: number; expiresAt: number }>(
-        'session',
-        `host:${project.id}`,
-        sealed,
-      )
+    ? await s.vault.open<HostSession>('session', `host:${project.id}`, sealed)
     : null
   if (!session || session.expiresAt <= s.now) throw new ApiError(401, 'session_expired')
   const host = await hostById(s.db, session.hostId)
-  if (!host || host.projectId !== project.id || host.sessionVersion !== session.version) {
+  if (
+    !host ||
+    host.projectId !== project.id ||
+    host.sessionVersion !== session.version ||
+    !host.googleAccounts.includes(mailbox(session.account))
+  ) {
     throw new ApiError(401, 'session_expired')
   }
   c.set('host', host)
+  c.set('account', session.account)
   await next()
 }
