@@ -1,8 +1,9 @@
 import { useId, useState } from 'preact/hooks'
 import type { PanelClient, PanelClients } from '../../shared/api.ts'
 import { call } from '../api.ts'
-import { project, whatsappTo } from '../project.ts'
-import { isEmail, isPhone, PHONE_ERROR, withCountry } from '../ui/contact.ts'
+import { withCountry } from '../../shared/phone.ts'
+import { locale, project, whatsappTo } from '../project.ts'
+import { isEmail, isPhone, PHONE_ERROR } from '../ui/contact.ts'
 import {
   Button,
   CopyButton,
@@ -274,7 +275,7 @@ function Client({
   const [erasing, setErasing] = useState(false)
   const { busy, error, run } = useAction()
   const { id, name, phone, email, minorName, pages, entered, link } = client
-  const number = phone && withCountry(phone)
+  const number = phone && withCountry(phone, locale)
   const fresh = isNew(client)
   const message = link && !entered && !fresh && invitation(name, link)
   const change = (path: string, body: object) =>

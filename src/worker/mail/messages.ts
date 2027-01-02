@@ -1,5 +1,6 @@
 import type { MailKind, ProjectSettings } from '../../shared/config.ts'
 import { formatDay, formatTime, formatZone } from '../../shared/format.ts'
+import { withCountry } from '../../shared/phone.ts'
 import { MINUTE } from '../../shared/slots.ts'
 import { render, type Block } from './render.ts'
 
@@ -15,6 +16,40 @@ export interface Appointment {
   manageUrl?: string | undefined
   /** Until when it can be moved or canceled online. Without it, that time is over. */
   changeUntil?: number | undefined
+}
+
+/** What the professional reads of an appointment, besides when it is. */
+export interface About {
+  /** `null` once their data was erased. */
+  person: {
+    name: string
+    phone?: string | undefined
+    email: string
+    minorName?: string | undefined
+    companionEmail?: string | undefined
+  } | null
+  /** The name of its kind. */
+  kind: string
+  clientTimeZone: string
+  history: {
+    /** Appointments of the same page that are over. */
+    past: number
+    last: number | null
+    /** They came before the agenda, in the word of the professional. */
+    before: boolean
+  }
+  /**
+   * What else the professional has that day, in order and without this appointment. `null` when
+   * nobody could tell. Other appointments say their kind and never whose they are.
+   */
+  day: Busy[] | null
+}
+export interface Busy {
+  startsAt: number
+  endsAt: number
+  /** Empty when the calendar only says that they are busy. */
+  title: string
+  allDay?: boolean | undefined
 }
 
 type Words = { subject: string; title: string; intro: string }
@@ -70,8 +105,9 @@ const TEXTS: Record<MailKind, Words> = {
 }
 
 /**
- * Every text that leaves for a mailbox or a calendar. They never name the kind of appointment nor
- * the profession: somebody else may read them on a shared screen.
+ * Every text that leaves for a mailbox or a calendar. What the client receives never names the kind
+ * of appointment nor the profession: somebody else may read it on a shared screen. The professional
+ * does read who comes and for what, but never in the subject nor in the preview.
  */
 export function messages(settings: ProjectSettings) {
   const { locale } = settings
@@ -161,8 +197,79 @@ export function messages(settings: ProjectSettings) {
       note,
       signed: true,
     })
-  const toHost = (subject: string, title: string, blocks: Block[]) =>
-    render(settings, { subject, preview: '', title, blocks, signed: false })
+  const toHost = (subject: string, title: string, first: string, blocks: Block[]) =>
+    render(settings, {
+      subject,
+      // A locked phone shows it: who it is waits inside.
+      preview: first,
+      title,
+      blocks: [{ text: first }, ...blocks],
+      signed: false,
+    })
+
+  /** Who comes, for what and since when. */
+  const person = (a: Appointment, about: About): Block[] => {
+    const { person: who, kind, history, clientTimeZone: zone } = about
+    if (!who) return []
+    const last = history.last === null ? '' : day(history.last, a)
+    const came =
+      history.past === 0
+        ? history.before
+          ? 'Ya venía antes de la agenda.'
+          : ''
+        : history.before
+          ? `Ya venía antes de la agenda. Su última cita fue el ${last}.`
+          : history.past === 1
+            ? `Ha venido una vez, el ${last}.`
+            : `Ha venido ${history.past} veces. La última fue el ${last}.`
+    const there = time(a.startsAt, { ...a, timeZone: zone })
+    const number = who.phone && withCountry(who.phone, locale)
+    return [
+      {
+        who: fullName(who.name) || 'Su nombre está en el panel',
+        facts: [
+          kind,
+          came,
+          who.minorName ? `Para ${fullName(who.minorName) || 'un menor'}, menor de edad` : '',
+          who.companionEmail ? `Con ${who.companionEmail}` : '',
+          who.phone ?? '',
+          who.email,
+          there === time(a.startsAt, a)
+            ? ''
+            : `En su zona horaria: ${there} (${formatZone(a.startsAt, zone, locale)})`,
+        ].filter(Boolean),
+      },
+      ...(number ? [{ link: 'Escribirle por WhatsApp', url: `https://wa.me/${number}` }] : []),
+    ]
+  }
+
+  /** Their day, with this appointment in its place. */
+  const around = (a: Appointment, about: About): Block[] => {
+    if (!about.day) return []
+    const heading = `Así queda tu ${day(a.startsAt, a)}`
+    if (about.day.length === 0) return [{ heading, text: 'Es lo único que tienes ese día.' }]
+    const here = {
+      startsAt: a.startsAt,
+      endsAt: a.startsAt + a.durationMin * MINUTE,
+      title: (about.person && fullName(about.person.name)) || 'Esta cita',
+      here: true,
+    }
+    const rows = [...about.day.map((busy) => ({ ...busy, here: false })), here]
+      .sort((one, other) => one.startsAt - other.startsAt)
+      .map((row) => ({
+        hours: 'allDay' in row && row.allDay ? 'Todo el día' : span(row.startsAt, row.endsAt, a),
+        what: plainTitle(row.title) || 'Ocupada',
+        here: row.here,
+      }))
+    return [{ heading, rows }]
+  }
+  /** "9:00 a 10:00 a. m.": the half of the day is said once when it is the same. */
+  const span = (from: number, to: number, a: Appointment) => {
+    const [start, end] = [time(from, a), time(to, a)]
+    const half = / .*$/
+    const same = half.exec(start)?.[0] === half.exec(end)?.[0]
+    return `${same ? start.replace(half, '') : start} a ${end}`
+  }
 
   return {
     /** The calendar event, which the guest reads too. */
@@ -226,35 +333,35 @@ export function messages(settings: ProjectSettings) {
       )
     },
 
-    /** To the professional, without the name of the client: that stays in the panel. */
-    hostBooked: (a: Appointment, panelUrl: string) =>
-      toHost(`Nueva cita: ${when(a)}`, 'Tienes una cita nueva', [
-        { text: 'Ya quedó confirmada.' },
+    hostBooked: (a: Appointment, panelUrl: string, about?: About) =>
+      toHost(`Nueva cita: ${when(a)}`, 'Tienes una cita nueva', 'Ya quedó confirmada.', [
         card(a),
+        ...(about ? [...person(a, about), ...around(a, about)] : []),
         { button: 'Ver en el panel', url: panelUrl },
       ]),
-    hostMoved: (a: Appointment, panelUrl: string) =>
-      toHost(`Cita movida: ${when(a)}`, 'Movieron una cita', [
-        { text: 'Esta es la nueva hora. La anterior quedó libre.' },
-        card(a),
-        { button: 'Ver en el panel', url: panelUrl },
-      ]),
-    hostCanceled: (a: Appointment, panelUrl: string) =>
-      toHost(`Cita cancelada: ${when(a)}`, 'Cancelaron una cita', [
-        { text: 'Esa hora quedó libre.' },
+    hostMoved: (a: Appointment, panelUrl: string, about?: About) =>
+      toHost(
+        `Cita movida: ${when(a)}`,
+        'Movieron una cita',
+        'Esta es la nueva hora. La anterior quedó libre.',
+        [
+          card(a),
+          ...(about ? [...person(a, about), ...around(a, about)] : []),
+          { button: 'Ver en el panel', url: panelUrl },
+        ],
+      ),
+    hostCanceled: (a: Appointment, panelUrl: string, about?: About) =>
+      toHost(`Cita cancelada: ${when(a)}`, 'Cancelaron una cita', 'Esa hora quedó libre.', [
         card(a, true),
+        ...(about ? person(a, about) : []),
         { button: 'Ver en el panel', url: panelUrl },
       ]),
     hostBroken: (panelUrl: string) =>
       toHost(
         'Vuelve a conectar tu Google Calendar',
         'Nadie puede reservar hasta que conectes tu calendario',
-        [
-          {
-            text: 'Google cortó la conexión. Mientras tanto, la agenda no muestra horas libres. Las citas que ya tienes siguen en pie.',
-          },
-          { button: 'Abrir el panel', url: panelUrl },
-        ],
+        'Google cortó la conexión. Mientras tanto, la agenda no muestra horas libres. Las citas que ya tienes siguen en pie.',
+        [{ button: 'Abrir el panel', url: panelUrl }],
       ),
   }
 }
@@ -266,6 +373,20 @@ export function messages(settings: ProjectSettings) {
 export function firstName(name: string): string {
   const [first = ''] = name.trim().split(/\s+/)
   return /^\p{L}[\p{L}\p{M}'’-]{1,24}$/u.test(first) ? first : ''
+}
+
+/** Anybody can invite the professional to something: no address becomes a link here. */
+function plainTitle(title: string): string {
+  const clean = title.replaceAll(/(?:https?:\/\/|www\.)\S*/gi, '').trim()
+  return clean.length > 60 ? `${clean.slice(0, 59).trim()}…` : clean
+}
+
+/** For the same reason, whole and only when it reads as a name. */
+function fullName(name: string): string {
+  const clean = name.trim().replaceAll(/\s+/g, ' ')
+  return /^(?:\p{L}[\p{L}\p{M}'’-]*\.?(?: |$)){1,8}$/u.test(clean) && clean.length <= 80
+    ? clean
+    : ''
 }
 
 /** Puts the words in. Without a name, its comma goes too: "Hola, {nombre}." says "Hola." */
