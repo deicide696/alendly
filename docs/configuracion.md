@@ -101,7 +101,7 @@ Cuando ofreces algo aparte de lo que busca casi todo el mundo, como sesiones de 
 { "slug": "seguimiento-de-equipo", "page": "equipos", "visibility": ["private"], … }
 ```
 
-- La página principal no lo menciona. Se reserva en `agenda.midominio.com/equipos`, que es la dirección que pones en tu sitio.
-- Quien ya vino a una de esas citas encuentra ahí su seguimiento. En la página principal sigue siendo una persona nueva, y al revés.
+- La página principal no lo menciona a quien no ha venido por él. Se reserva en `agenda.midominio.com/equipos`, que es la dirección que pones en tu sitio.
+- Quien ya vino a una de esas citas encuentra ahí su seguimiento, y también de primero en la página principal, donde puede empezar lo otro como una persona nueva. Quien solo vino a las de la principal no ve ahí el otro servicio.
 - Tiene su enlace privado y su límite de citas próximas. Al cambiar el enlace privado en el panel, cambian los de todas las páginas.
 - Ningún correo lleva esa dirección, porque diría qué cita es.

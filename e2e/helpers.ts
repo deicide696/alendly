@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Browser, type Page } from '@playwright/test'
 
 /** The session of the professional, saved by setup.ts. */
 export const HOST = 'test-results/host.json'
@@ -76,16 +76,36 @@ export async function bookAsNew(
   page: Page,
   email: string,
   phone = '300 000 0001',
+  minor?: string,
 ): Promise<{ time: string; link: string }> {
   await page.goto('/')
   const time = await pickTime(page)
   await page.getByRole('textbox', { name: 'Tu nombre' }).fill('Marta Prueba')
   await page.getByRole('textbox', { name: 'Tu correo' }).fill(email)
   await page.getByRole('textbox', { name: 'Tu celular' }).fill(phone)
+  if (minor) {
+    await page.getByText('La primera cita es para un menor de edad').click()
+    await page.getByRole('textbox', { name: 'Nombre del menor' }).fill(minor)
+    await page.getByRole('checkbox', { name: /^Soy su madre/ }).check()
+  }
   await page.getByRole('checkbox', { name: /^Autorizo/ }).check()
   const mail = await nextMail(email, /^Tu cita: /, () =>
     page.getByRole('button', { name: 'Reservar cita' }).click(),
   )
   await expect(page.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible()
   return { time, link: mail.text.match(/http\S+\/cita#\S+/)![0] }
+}
+
+/** The one that opens a kind of appointment, as the professional copies it from the panel. */
+export async function privateLink(
+  browser: Browser,
+  opens = 'Cita de seguimiento',
+): Promise<string> {
+  const panel = await browser.newPage({ storageState: HOST })
+  await panel.goto('/panel#ajustes')
+  const link = await panel
+    .getByRole('textbox', { name: new RegExp(`^Privado: .*${opens}`) })
+    .inputValue()
+  await panel.close()
+  return link
 }

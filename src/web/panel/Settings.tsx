@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import type { PanelCalendars } from '../../shared/api.ts'
+import type { PageLinks, PanelCalendars } from '../../shared/api.ts'
 import { call } from '../api.ts'
 import {
   Button,
@@ -46,12 +46,8 @@ function Links({ state, reload }: PanelProps) {
   return (
     <div class="card">
       <h2>Tus enlaces</h2>
-      {state.links.map(({ page, publicUrl, privateUrl }) => (
-        <div key={page}>
-          {page && <h3>/{page}</h3>}
-          <CopyLink label="Público, para quien viene por primera vez" url={publicUrl} />
-          <CopyLink label="Privado, para quien ya viene" url={privateUrl} />
-        </div>
+      {state.links.map((link) => (
+        <LinksOfPage key={link.page} {...link} state={state} />
       ))}
       {asking ? (
         <Confirm
@@ -74,6 +70,35 @@ function Links({ state, reload }: PanelProps) {
       )}
       {error && <Notice kind="error">{error.text}</Notice>}
     </div>
+  )
+}
+
+/** With more than one page, each link says what it is for. */
+function LinksOfPage({
+  page,
+  publicUrl,
+  privateUrl,
+  state,
+}: PageLinks & Pick<PanelProps, 'state'>) {
+  const names = (door: 'inPublic' | 'inPrivate') =>
+    state.eventTypes
+      .filter((type) => type.page === page && type[door])
+      .map((type) => type.name)
+      .join(', ')
+  const several = state.links.length > 1
+  return (
+    <>
+      <CopyLink
+        label={
+          several ? `Público: ${names('inPublic')}` : 'Público, para quien viene por primera vez'
+        }
+        url={publicUrl}
+      />
+      <CopyLink
+        label={several ? `Privado: ${names('inPrivate')}` : 'Privado, para quien ya viene'}
+        url={privateUrl}
+      />
+    </>
   )
 }
 

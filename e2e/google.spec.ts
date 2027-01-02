@@ -1,19 +1,8 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
-import { asGoogle, bookAsNew, HOST, nextMail, pickTime, signIn } from './helpers.ts'
+import { expect, test, type Page } from '@playwright/test'
+import { asGoogle, bookAsNew, nextMail, pickTime, privateLink, signIn } from './helpers.ts'
 
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
 const nameField = (page: Page) => page.getByRole('textbox', { name: 'Tu nombre' })
-
-async function privateLink(browser: Browser): Promise<string> {
-  const panel = await browser.newPage({ storageState: HOST })
-  await panel.goto('/panel#ajustes')
-  const link = await panel
-    .getByRole('textbox', { name: /^Privado/ })
-    .first()
-    .inputValue()
-  await panel.close()
-  return link
-}
 
 test('una persona nueva entra con Google y solo da su celular', async ({ page }) => {
   await page.goto('/')

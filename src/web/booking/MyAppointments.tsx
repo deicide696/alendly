@@ -3,6 +3,7 @@ import { project } from '../project.ts'
 import { Title } from '../ui/controls.tsx'
 import { SignIn } from '../ui/SignIn.tsx'
 import { AppointmentCard } from './AppointmentCard.tsx'
+import { offeredIn, withRoom } from './pages.ts'
 import { Leave, RememberMe } from './ThisDevice.tsx'
 import { useVisitor } from './visitor.ts'
 
@@ -19,7 +20,9 @@ export function MyAppointments() {
       </SignIn>
     )
   }
-  const { appointments, emailHint, person, remembered, pages } = visitor.me
+  const { me } = visitor
+  const { appointments, emailHint, person, remembered } = me
+  const canBook = withRoom(offeredIn('', me.eventTypes, me), me, 'public').length > 0
   return (
     <section class="card narrow">
       <Title>Tus citas</Title>
@@ -28,7 +31,7 @@ export function MyAppointments() {
       ) : (
         <AppointmentList appointments={appointments} />
       )}
-      {pages.find(({ page }) => page === '')?.canBook.public ? (
+      {canBook ? (
         <p class="actions">
           <a class="button secondary" href="/">
             Reservar otra cita

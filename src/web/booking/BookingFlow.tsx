@@ -13,6 +13,7 @@ import { AppointmentCard, Summary } from './AppointmentCard.tsx'
 import { BeenHere, UsualTime } from './BackAgain.tsx'
 import { DetailsForm, emptyForm } from './DetailsForm.tsx'
 import { AppointmentList } from './MyAppointments.tsx'
+import { inPage, offeredIn, withRoom } from './pages.ts'
 import { RememberMe } from './ThisDevice.tsx'
 import type { Visitor } from './visitor.ts'
 
@@ -26,12 +27,15 @@ interface Result {
 
 /** What and when on one page, and who comes on the next. The same for both doors. */
 export function BookingFlow({
+  page = '',
   title,
   intro,
   after,
   privateToken,
   visitor,
 }: {
+  /** With the private link, the link says it. */
+  page?: string
   title: string
   intro: ComponentChildren
   /** Who the person is going to meet. */
@@ -53,10 +57,10 @@ export function BookingFlow({
     privateToken ? undefined : { eventTypes: [] },
   )
   // Without the link, they came with the page or with the person.
-  const eventTypes = privateToken
+  const offered = privateToken
     ? ofLink.data?.eventTypes
-    : (me?.eventTypes ?? project.eventTypes ?? []).filter((type) => type.page === '')
-  const mine = me?.pages.find(({ page }) => page === eventTypes?.[0]?.page)
+    : offeredIn(page, me?.eventTypes ?? project.eventTypes ?? [], me)
+  const eventTypes = offered && withRoom(offered, me, privateToken ? 'private' : 'public')
   /** Free hours of the kind they usually book. `null` until the first ones arrive. */
   const [free, setFree] = useState<number[] | null>(null)
 
@@ -66,6 +70,9 @@ export function BookingFlow({
   }, [entering, me])
   useEffect(() => {
     if (me?.googleName && !me.person) setForm((now) => ({ ...now, name: me.googleName! }))
+    // They canceled the first one, and book it again.
+    const minorName = me?.person?.minorName
+    if (minorName) setForm((now) => ({ ...now, forMinor: true, minorName }))
   }, [me])
 
   const done = search.has('listo')
@@ -85,9 +92,13 @@ export function BookingFlow({
     if (lost) location.replace('/citas')
   }, [lost])
 
-  const asked = eventTypes?.find((type) => type.slug === search.get('tipo'))
+  const inAddress = search.get('tipo')
+  const asked =
+    eventTypes?.find((type) => type.slug === inAddress) ??
+    // Whoever chose as a new client, and turns out to have come before, goes on with that hour.
+    (me && eventTypes?.find((type) => type.page === pageOfNew(inAddress)))
   // "No soy yo" may leave the hour of an appointment that only that person could book.
-  const stale = eventTypes !== undefined && !me && !asked && search.has('hora')
+  const stale = eventTypes !== undefined && !asked && search.has('hora')
   useEffect(() => {
     if (stale) go({ tipo: null, hora: null }, { replace: true })
   }, [stale])
@@ -105,9 +116,9 @@ export function BookingFlow({
     )
   }
   if (ofLink.error) return <LoadFailed error={ofLink.error} retry={ofLink.reload} />
-  if (!eventTypes) return <Loading />
+  if (!offered || !eventTypes) return <Loading />
 
-  if (eventTypes.length === 0) {
+  if (offered.length === 0) {
     return (
       <section class="card narrow">
         <Title>{title}</Title>
@@ -115,7 +126,7 @@ export function BookingFlow({
       </section>
     )
   }
-  if (me && mine && !mine.canBook[privateToken ? 'private' : 'public']) {
+  if (me && eventTypes.length === 0) {
     return (
       <section class="card narrow">
         <Title>{title}</Title>
@@ -126,12 +137,12 @@ export function BookingFlow({
       </section>
     )
   }
-  const usualType = eventTypes.find((type) => type.slug === mine?.usual?.eventType)
+  const usual = inPage(me, eventTypes[0]!.page)?.usual
+  const usualType = eventTypes.find((type) => type.slug === usual?.eventType)
   const eventType = asked ?? usualType ?? eventTypes[0]!
-  // Whoever chose as a new client and then said who they are goes on with the hour they chose.
-  const startsAt = (asked || me) && Number(search.get('hora'))
+  const startsAt = asked && Number(search.get('hora'))
 
-  const usualTimes = free && (mine?.usual?.times.filter((at) => free.includes(at)) ?? [])
+  const usualTimes = free && (usual?.times.filter((at) => free.includes(at)) ?? [])
   const keepFree = (more: number[]) => {
     if (!usualType) return
     setFree((known) => [...(known ?? []), ...(eventType === usualType ? more : [])])
@@ -158,11 +169,11 @@ export function BookingFlow({
         <Title>{title}</Title>
         {intro}
         {!me && <BeenHere onCode={() => go({ entrar: '1' })} />}
-        {usualType && usualTimes?.length !== 0 && (
+        {usual && usualType && usualTimes?.length !== 0 && (
           <>
             <UsualTime
               eventType={usualType}
-              next={mine!.usual!.times[0]!}
+              next={usual.times[0]!}
               times={usualTimes}
               timeZone={timeZone}
               onPick={(at) => go({ tipo: usualType.slug, hora: String(at) })}
@@ -173,7 +184,7 @@ export function BookingFlow({
         <EventTypes
           eventTypes={eventTypes}
           chosen={eventType}
-          described={!me?.person}
+          described={!inPage(me, eventType.page)?.came}
           onChoose={(slug) => go({ tipo: slug }, { replace: true, stay: true })}
         />
         <SlotPicker
@@ -239,6 +250,10 @@ export function BookingFlow({
       />
     </section>
   )
+}
+
+function pageOfNew(slug: string | null): string | undefined {
+  return project.eventTypes?.find((type) => type.slug === slug)?.page
 }
 
 /** One is always chosen, so the hours are there from the start. */

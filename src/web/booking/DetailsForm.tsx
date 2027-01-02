@@ -6,6 +6,7 @@ import { isEmail, isPhone, PHONE_ERROR } from '../ui/contact.ts'
 import { Button, Check, Field, Notice, useAction, useProblems } from '../ui/controls.tsx'
 import { useTurnstile } from '../ui/turnstile.tsx'
 import { meantEmail } from './typo.ts'
+import { inPage } from './pages.ts'
 import type { Visitor } from './visitor.ts'
 
 export const emptyForm = {
@@ -54,7 +55,10 @@ export function DetailsForm({
   // What a visitor changes of what is already known. `null` while they only confirm it.
   const [changes, setChanges] = useState<{ name: string; phone: string } | null>(null)
   // Two people who book for themselves do not book for a minor.
-  const minors = privacy.minors === 'guardian' && !eventType.allowCompanion
+  const mayBeMinor = privacy.minors === 'guardian' && !eventType.allowCompanion
+  // Asked the first time. After that, Alendly or the professional already knows.
+  const first = !privateToken && !inPage(me, eventType.page)?.came
+  const minors = mayBeMinor && first
   const forMinor = minors && form.forMinor
   const companionEmail = eventType.allowCompanion ? form.companionEmail.trim() : ''
   const asksConsent = !me || me.needsConsent || forMinor
@@ -119,6 +123,7 @@ export function DetailsForm({
           {known && !changes && <strong>{known.name}</strong>}
           <span>{me.emailHint}</span>
           {known && !changes && <span>Celular {known.phoneHint}</span>}
+          {known?.minorName && mayBeMinor && !first && <span>Cita para {known.minorName}</span>}
           <p class="actions">
             {known && !changes && (
               <Button kind="link" onClick={() => setChanges({ name: known.name, phone: '' })}>
@@ -207,7 +212,7 @@ export function DetailsForm({
 
       {minors && (
         <Check checked={form.forMinor} onValue={(forMinor) => set({ forMinor })}>
-          La cita es para un menor de edad
+          La primera cita es para un menor de edad
         </Check>
       )}
       {forMinor && (
