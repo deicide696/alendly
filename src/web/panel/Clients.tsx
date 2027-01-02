@@ -266,7 +266,7 @@ function Client({
   reload,
 }: {
   client: PanelClient
-  /** Who booked as new with the same phone. */
+  /** Who booked with the same phone: the same person, or somebody of their family. */
   twin: string | undefined
   state: PanelProps['state']
   reload: () => void
@@ -295,12 +295,12 @@ function Client({
       </ul>
       {twin && (
         <div class="notice">
-          <p>{twin} reservó como si fuera nueva, con este mismo celular.</p>
+          <p>{twin} tiene este mismo celular. ¿Es la misma persona?</p>
           <Button
             busy={busy}
             onClick={() => void change(`/clients/${id}/join`, { into: client.sameAs })}
           >
-            Es la misma persona
+            Sí, es la misma
           </Button>
         </div>
       )}
