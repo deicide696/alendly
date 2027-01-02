@@ -15,10 +15,10 @@ export interface Env {
   PUBLIC_ORIGIN?: string
   TURNSTILE_SITE_KEY?: string
   GOOGLE_CLIENT_ID?: string
-  /** Only read when ENVIRONMENT is "development": the fake Google and Resend of `pnpm dev`. */
+  /** Only read when ENVIRONMENT is "development": the fake Google and Resend of `alendly dev`. */
   DEV_SERVICES_ORIGIN?: string
 
-  /** 32 random bytes in base64. Everything encrypted or signed hangs from it: never lose it. */
+  /** Random text. Everything encrypted or signed hangs from it: never lose it. */
   ALENDLY_SECRET: string
   GOOGLE_CLIENT_SECRET?: string
   RESEND_API_KEY?: string
@@ -34,7 +34,7 @@ export interface Endpoints {
   turnstile: string
 }
 
-export function endpoints(env: Env): Endpoints {
+export function endpoints(env: Pick<Env, 'ENVIRONMENT' | 'DEV_SERVICES_ORIGIN'>): Endpoints {
   const dev = env.ENVIRONMENT === 'development' ? env.DEV_SERVICES_ORIGIN : undefined
   return {
     googleAuth: dev ? `${dev}/google/auth` : 'https://accounts.google.com/o/oauth2/v2/auth',

@@ -8,7 +8,17 @@ import { CODE_DIGITS } from '../shared/api.ts'
 type Purpose = 'contact' | 'booking' | 'google' | 'session' | 'code'
 type LinkPurpose = 'manage-link' | 'private-link' | 'invitation'
 type SignPurpose =
-  'email-fp' | 'phone-fp' | 'google-fp' | LinkPurpose | 'access-code' | 'rate-limit'
+  | 'email-fp'
+  | 'phone-fp'
+  | 'google-fp'
+  | LinkPurpose
+  | 'access-code'
+  | 'rate-limit'
+  | 'installation'
+  | 'database-role'
+
+/** Forty letters and numbers at random are more than 200 bits. */
+export const MIN_SECRET = 40
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -17,10 +27,13 @@ export class Vault {
   readonly #master: Promise<CryptoKey>
   readonly #keys = new Map<string, Promise<CryptoKey>>()
 
+  /** Any random text works, from `alendly secret` or from a password manager. */
   constructor(secret: string) {
-    const bytes = fromBase64(secret)
-    if (bytes.length < 32) throw new Error('ALENDLY_SECRET needs 32 random bytes in base64')
-    this.#master = crypto.subtle.importKey('raw', bytes, 'HKDF', false, ['deriveKey'])
+    const text = secret.trim()
+    if (text.length < MIN_SECRET) throw new Error('ALENDLY_SECRET is too short')
+    this.#master = crypto.subtle.importKey('raw', encoder.encode(text), 'HKDF', false, [
+      'deriveKey',
+    ])
   }
 
   #key(info: string, algorithm: 'AES-GCM' | 'HMAC'): Promise<CryptoKey> {
@@ -100,6 +113,15 @@ export class Vault {
 
   async googleFingerprint(projectId: string, accountId: string): Promise<string> {
     return toBase64Url(await this.#sign('google-fp', `${projectId}:${accountId}`))
+  }
+
+  /** Tells this secret from any other, and nothing about it. */
+  async installationCheck(): Promise<string> {
+    return toBase64Url(await this.#sign('installation', ''))
+  }
+
+  async databasePassword(role: string): Promise<string> {
+    return toBase64Url(await this.#sign('database-role', role))
   }
 
   async rateLimitKey(parts: string): Promise<string> {

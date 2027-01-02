@@ -1,0 +1,5 @@
+node_modules/
+.alendly/
+.wrangler/
+.env
+*.json.gz

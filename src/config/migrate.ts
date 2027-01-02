@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { oneAtATime, type Database } from '../worker/db/client.ts'
+import { HOME } from './home.ts'
 
-const directory = new URL('../../migrations/', import.meta.url)
+const directory = join(HOME, 'migrations')
 
 /** Brings the database up to date and returns the migrations it lacked. All of them enter, or none. */
 export async function migrate(db: Database): Promise<string[]> {
@@ -16,7 +18,7 @@ export async function migrate(db: Database): Promise<string[]> {
       .filter((name) => name.endsWith('.sql') && !applied.some((row) => row.name === name))
       .sort()
     for (const name of missing) {
-      await tx.unsafe(readFileSync(new URL(name, directory), 'utf8')).simple()
+      await tx.unsafe(readFileSync(join(directory, name), 'utf8')).simple()
       await tx`INSERT INTO alendly.migrations (name) VALUES (${name})`
     }
     return missing

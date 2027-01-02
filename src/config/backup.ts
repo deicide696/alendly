@@ -30,6 +30,8 @@ export async function restoreBackup(db: Database, backup: Backup): Promise<void>
     if ((await tx`SELECT 1 FROM alendly.projects LIMIT 1`).length > 0) {
       throw new Error('La base ya tiene datos. Una copia solo entra en una base recién creada.')
     }
+    // The secret it goes with is the one of the copy, which may come before or after publishing.
+    await tx`DELETE FROM alendly.installation`
     for (const name of names) {
       const table = tx(`alendly.${name}`)
       await tx`

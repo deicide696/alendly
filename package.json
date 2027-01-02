@@ -1,6 +1,6 @@
 {
   "name": "alendly",
-  "version": "0.1.0",
+  "version": "0.1.0-rc.1",
   "private": true,
   "description": "Plataforma de agendamiento genérica: motor de cupos, página de reserva y panel del profesional sobre Cloudflare Workers y Supabase.",
   "license": "MIT",
@@ -9,32 +9,34 @@
     "type": "git",
     "url": "git+https://github.com/deicide696/alendly.git"
   },
+  "bin": {
+    "alendly": "dist/cli/index.js"
+  },
+  "files": [
+    "dist",
+    "migrations",
+    "config",
+    "template",
+    "docs"
+  ],
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=22.19"
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
-    "build": "vite build",
+    "build": "node scripts/build.ts",
+    "alendly": "node src/cli/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:package": "node scripts/try-package.ts",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "secrets": "node scripts/new-secrets.ts",
-    "db:migrate": "node scripts/migrate.ts",
-    "db:backup": "node scripts/backup.ts save",
-    "db:restore": "node scripts/backup.ts restore",
-    "config:check": "node scripts/apply-config.ts --check",
-    "config:apply": "node scripts/apply-config.ts",
-    "deploy": "vite build && wrangler deploy"
+    "format:check": "prettier --check ."
   },
   "dependencies": {
-    "hono": "^5.0.6",
-    "luxon": "^3.7.2",
-    "postgres": "^4.4.0",
-    "preact": "^11.3.0",
-    "zod": "^4.6.7"
+    "embedded-postgres": "17.12.0-beta.19",
+    "wrangler": "4.177.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
@@ -42,11 +44,14 @@
     "@preact/preset-vite": "^2.10.6",
     "@types/luxon": "^3.7.6",
     "@types/node": "^26.6.12",
-    "embedded-postgres": "17.12.0-beta.19",
+    "hono": "^5.0.6",
+    "luxon": "^3.7.2",
+    "postgres": "^4.4.0",
+    "preact": "^11.3.0",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
-    "wrangler": "^4.177.0"
+    "zod": "^4.6.7"
   }
 }

@@ -1,17 +1,17 @@
 # Configuración
 
-Un archivo `alendly.json` convierte esta agenda genérica en la de alguien. El ejemplo completo está en [`config/ejemplo`](../config/ejemplo/alendly.json). Guarda el tuyo en un repositorio privado, con el logo y las tipografías al lado.
+Un archivo `alendly.json` convierte esta agenda genérica en la de alguien. `npx alendly init` deja el [ejemplo completo](../config/ejemplo/alendly.json) en tu carpeta. Guarda el tuyo en un repositorio privado, con el logo y las tipografías al lado.
 
 ```sh
-pnpm config:check mi-consultorio/alendly.json      # solo revisa el archivo
-pnpm dev mi-consultorio/alendly.json               # lo prueba en tu computador
-pnpm config:apply mi-consultorio/alendly.json      # lo carga en la base de DATABASE_URL
+npx alendly check    # solo revisa el archivo
+npx alendly dev      # lo prueba en tu computador
+npx alendly deploy   # lo publica
 ```
 
-Aplicarlo otra vez no duplica nada:
+Publicarlo otra vez no duplica nada:
 
 - **Marca, textos, privacidad y quién entra al panel** siguen siempre al archivo.
-- **Horario, reglas y límites** (`initial`) solo se cargan la primera vez. Después manda el panel. `--reset-rules` los devuelve a lo que dice el archivo.
+- **Horario, reglas y límites** (`initial`) solo se cargan la primera vez. Después manda el panel. `npx alendly apply --reset-rules` los devuelve a lo que dice el archivo.
 
 ## `settings`
 

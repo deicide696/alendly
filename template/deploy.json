@@ -1,0 +1,5 @@
+{
+  "worker": "mi-agenda",
+  "address": "agenda.midominio.com",
+  "googleClientId": "000000000000-xxxxxxxx.apps.googleusercontent.com"
+}

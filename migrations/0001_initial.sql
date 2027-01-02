@@ -239,9 +239,16 @@ CREATE TABLE rate_limits (
   resets_at BIGINT NOT NULL
 );
 
+-- One row: which ALENDLY_SECRET sealed what is here, without telling it. Publishing with another one
+-- stops there, because nothing would open again.
+CREATE TABLE installation (
+  only_one BOOLEAN PRIMARY KEY DEFAULT true CHECK (only_one),
+  key_check TEXT NOT NULL
+);
+
 -- Nobody works as the owner of the database. The Worker reads and writes rows, the daily copy only
--- reads them, and neither can change or drop a table. Both roles come without a password, so they
--- cannot sign in until whoever installs Alendly gives them one: see docs/instalacion.md.
+-- reads them, and neither can change or drop a table. Both come without a password and cannot sign
+-- in: `alendly deploy` lets the first one in, and whoever wants the second gives it one by hand.
 DO $$
 DECLARE
   role TEXT;
