@@ -1,30 +1,35 @@
-# A tag with the number of package.json becomes a release that anybody can install.
+# A new number in package.json that reaches main becomes a release that anybody can install. One that
+# is already out is never touched.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
 
 jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: The tag, the version and its notes say the same
+      - name: Look for a new version, and for what it says of itself
+        id: version
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          test "$VERSION" = "$(node -p 'require("./package.json").version')"
+          VERSION="$(node -p 'require("./package.json").version')"
+          if gh release view "v$VERSION" --json tagName > /dev/null 2>&1; then
+            echo "v$VERSION is already out."
+            exit 0
+          fi
           awk -v title="## $VERSION" '$0 == title { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
-          test -s notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "CHANGELOG.md says nothing of $VERSION."; exit 1; }
           cat >> notes.md <<END
           ## Instalarla
 
@@ -35,15 +40,26 @@ jobs:
 
           Los pasos: https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/instalacion.md
           END
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
-      - run: pnpm test:package
-      - run: npm pack
-      - name: Publish it
-        env:
-          GH_TOKEN: ${{ github.token }}
+          echo "new=$VERSION" >> "$GITHUB_OUTPUT"
+      - if: steps.version.outputs.new
+        uses: pnpm/action-setup@v6
+      - if: steps.version.outputs.new
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - if: steps.version.outputs.new
         run: |
-          case "$GITHUB_REF_NAME" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
-          gh release create "$GITHUB_REF_NAME" alendly-*.tgz --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag "$kind"
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm test
+          pnpm build
+          pnpm test:package
+          npm pack
+      - name: Publish it
+        if: steps.version.outputs.new
+        env:
+          VERSION: ${{ steps.version.outputs.new }}
+        run: |
+          case "$VERSION" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "v$VERSION" "alendly-$VERSION.tgz" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md "$kind"
