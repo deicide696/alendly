@@ -4,7 +4,6 @@ import type { BookingAnswer } from '../../shared/api.ts'
 import { isTimeZone, MINUTE } from '../../shared/slots.ts'
 import { canChange, openContact, toAppointment, toPublic } from '../answers.ts'
 import { availability, slotsAhead } from '../availability.ts'
-import { normalizeEmail } from '../crypto.ts'
 import { eventTypeById, listEventTypes, type EventType } from '../db/agenda.ts'
 import {
   book,
@@ -20,17 +19,12 @@ import { doorOf, maxFuture, offeredTo, opens, readPrivateLink, type Door } from 
 import { ApiError } from '../errors.ts'
 import { checkTurnstile, ip, limit, readBody, runQueued, type App, type Ctx } from '../http.ts'
 import { currentVisitor, type Visitor } from '../visitor.ts'
-import { phoneSchema } from './access.ts'
+import { emailSchema, nameSchema, phoneSchema } from './fields.ts'
 
 const HOUR = 60 * MINUTE
 
 const timeZone = z.string().refine(isTimeZone)
 const token = z.string().max(300)
-const email = z
-  .email()
-  .max(200)
-  .transform((value) => normalizeEmail(value))
-const name = z.string().trim().min(2).max(100)
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
 
 export const publicRoutes = new Hono<App>()
@@ -83,13 +77,13 @@ const BookingSchema = z.object({
   privateToken: token.optional(),
   person: z
     .object({
-      name,
-      email: email.optional(),
+      name: nameSchema,
+      email: emailSchema.optional(),
       phone: phoneSchema.optional(),
     })
     .optional(),
-  minorName: name.optional(),
-  companionEmail: email.optional(),
+  minorName: nameSchema.optional(),
+  companionEmail: emailSchema.optional(),
   consentVersion: z.string().max(40).optional(),
   guardian: z.boolean().optional(),
   turnstileToken: z.string().max(4000).optional(),
@@ -127,7 +121,6 @@ publicRoutes.post('/bookings', async (c) => {
   const asked = door === 'public' && !eventType.allowCompanion
   const minorName =
     body.minorName ?? (asked || eventType.allowCompanion ? undefined : stored?.minorName)
-  // Each time they say it, they say too that they are the guardian.
   const consented =
     known && !body.minorName
       ? await hasConsent(s.db, known.id, privacy.consentVersion, minorName !== undefined)
@@ -136,7 +129,10 @@ publicRoutes.post('/bookings', async (c) => {
   if (body.consentVersion !== undefined && body.consentVersion !== privacy.consentVersion) {
     throw new ApiError(409, 'consent_changed')
   }
-  if (body.minorName && (privacy.minors !== 'guardian' || !body.guardian)) {
+  // Whoever authorizes for a minor says each time that they are the guardian. The name may have been
+  // written down by the professional, and then nobody said it before.
+  const asGuardian = minorName !== undefined && body.consentVersion !== undefined
+  if (asGuardian && (privacy.minors !== 'guardian' || !body.guardian)) {
     throw new ApiError(400, 'guardian_missing')
   }
   if (body.companionEmail && !eventType.allowCompanion) throw new ApiError(400, 'invalid_body')
@@ -172,6 +168,7 @@ publicRoutes.post('/bookings', async (c) => {
       googleFp: visitor?.google?.fp ?? null,
       dataEnc: await s.vault.seal('contact', `contact:${contactId}`, contactData),
       update: known !== null,
+      claimed: visitor !== null,
     },
     detailsEnc: await s.vault.seal('booking', `details:${id}`, details),
     clientTimeZone: body.timeZone,
@@ -179,7 +176,7 @@ publicRoutes.post('/bookings', async (c) => {
     idempotencyKey: body.idempotencyKey,
     consent:
       body.consentVersion !== undefined
-        ? { version: body.consentVersion, givenAs: minorName ? 'guardian' : 'self' }
+        ? { version: body.consentVersion, givenAs: asGuardian ? 'guardian' : 'self' }
         : null,
     maxFuture: maxFuture(project, door),
     onLimit: visitor ? 'refuse' : 'hold',

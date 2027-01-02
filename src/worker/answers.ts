@@ -3,7 +3,7 @@ import type { MeAnswer, MyAppointment, MyPage, PublicEventType } from '../shared
 import { DAY, MINUTE } from '../shared/slots.ts'
 import { eventTypeById, listEventTypes, type EventType } from './db/agenda.ts'
 import { bookingsOfContact, lastTimes, type Booking, type PastTime } from './db/bookings.ts'
-import { hasConsent, type Contact } from './db/people.ts'
+import { hasConsent, type Contact, type ContactData } from './db/people.ts'
 import { doorOf, doorPath, maxFuture, offeredTo, pagesOf } from './doors.ts'
 import type { Ctx } from './http.ts'
 import { openMeeting } from './jobs.ts'
@@ -77,7 +77,7 @@ export async function toMe(
     emailHint: maskEmail(visitor.email),
     person: data && {
       name: data.name,
-      phoneHint: `••• ${data.phone.replaceAll(/\D/g, '').slice(-4)}`,
+      phoneHint: data.phone ? `••• ${data.phone.replaceAll(/\D/g, '').slice(-4)}` : null,
       minorName: data.minorName ?? null,
     },
     googleName: visitor.google?.name ?? null,
@@ -130,14 +130,8 @@ function usualTime(last: PastTime[], eventTypes: EventType[], now: number): MyPa
   return { eventType: usual.slug, times: times.filter((at) => at > now) }
 }
 
-export function openContact(c: Ctx, contact: Contact) {
-  return c
-    .get('s')
-    .vault.open<{ name: string; phone: string; minorName?: string }>(
-      'contact',
-      `contact:${contact.id}`,
-      contact.data_enc,
-    )
+export function openContact(c: Ctx, contact: Contact): Promise<ContactData | null> {
+  return c.get('s').vault.open('contact', `contact:${contact.id}`, contact.data_enc)
 }
 
 /** Enough to know which of their addresses it is, and useless to anybody else. */

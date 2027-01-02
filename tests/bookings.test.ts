@@ -45,6 +45,7 @@ function input(overrides: Partial<NewBooking> = {}): NewBooking {
       googleFp: null,
       dataEnc: 'x',
       update: false,
+      claimed: true,
     },
     detailsEnc: 'x',
     clientTimeZone: 'America/Bogota',

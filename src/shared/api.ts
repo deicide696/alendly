@@ -85,7 +85,8 @@ export interface MeAnswer {
   /** `null` while Alendly has no data of this person. */
   person: {
     name: string
-    phoneHint: string
+    /** `null` when the professional wrote them down without it. */
+    phoneHint: string | null
     /** The minor they book for. It is asked with the first appointment and not again. */
     minorName: string | null
   } | null
@@ -104,7 +105,10 @@ export interface MeAnswer {
 export interface MyPage {
   /** '' is the main one. */
   page: string
-  /** They had an appointment of this page, or booked with its private link. */
+  /**
+   * They had an appointment of this page, booked with its private link, or the professional says
+   * they already come.
+   */
   came: boolean
   /** Whether one more appointment of this page fits, without the private link and with it. */
   canBook: { public: boolean; private: boolean }
@@ -123,6 +127,36 @@ export interface GoogleAnswer {
    * `googleOnly`, where there is no form.
    */
   person: { name: string; email: string } | null
+}
+
+/** Whoever signed in is the one the professional wrote down. */
+export interface InvitationAnswer {
+  me: MeAnswer
+  /** Where they go on: the page they come to. */
+  page: string
+}
+
+export interface PanelClient {
+  id: string
+  name: string
+  phone: string | null
+  email: string | null
+  minorName: string | null
+  /** The pages where they are no longer new. */
+  pages: string[]
+  /** Somebody came in as them, with Google or with a code. */
+  entered: boolean
+  /** Their invitation, until they enter. */
+  link: string | null
+  /**
+   * Somebody who booked with the phone of this one, whom only the professional wrote down. It may
+   * be the same person, who came in as if they were new.
+   */
+  sameAs: string | null
+}
+
+export interface PanelClients {
+  clients: PanelClient[]
 }
 
 export interface PanelAppointment {

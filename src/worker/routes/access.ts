@@ -1,9 +1,10 @@
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
-import type { GoogleAnswer } from '../../shared/api.ts'
+import type { GoogleAnswer, InvitationAnswer } from '../../shared/api.ts'
 import { MINUTE } from '../../shared/slots.ts'
-import { toMe } from '../answers.ts'
+import { openContact, toMe } from '../answers.ts'
+import { takeInvitation } from '../clients.ts'
 import { normalizeEmail, sameText, toBase64Url } from '../crypto.ts'
 import { hostByGoogleAccount } from '../db/agenda.ts'
 import {
@@ -27,18 +28,19 @@ import {
   type App,
   type Ctx,
 } from '../http.ts'
-import { currentVisitor, forgetVisitor, rememberVisitor, signInVisitor } from '../visitor.ts'
+import {
+  contactOf,
+  currentVisitor,
+  forgetVisitor,
+  rememberVisitor,
+  signInVisitor,
+} from '../visitor.ts'
+import { phoneSchema } from './fields.ts'
 
 /** How a client and the professional say who they are. */
 export const accessRoutes = new Hono<App>()
 
 const HOUR = 60 * MINUTE
-
-export const phoneSchema = z
-  .string()
-  .trim()
-  .regex(/^\+?[\d\s()-]{7,20}$/)
-  .refine((value) => value.replaceAll(/\D/g, '').length >= 7)
 
 /** An e-mail, or the phone somebody booked with. */
 const mailboxOrPhone = z
@@ -92,12 +94,7 @@ async function mailboxOfPhone(c: Ctx, phone: string): Promise<string | null> {
   const phoneFp = await s.vault.phoneFingerprint(project.id, phone)
   const contact = await contactByPhone(s.db, project.id, phoneFp)
   if (!contact) return null
-  const data = await s.vault.open<{ email: string }>(
-    'contact',
-    `contact:${contact.id}`,
-    contact.data_enc,
-  )
-  return data?.email ?? null
+  return (await openContact(c, contact))?.email ?? null
 }
 
 accessRoutes.post('/access/verify', async (c) => {
@@ -137,6 +134,19 @@ accessRoutes.post('/me/forget', async (c) => {
   }
   forgetVisitor(c)
   return c.json({ ok: true })
+})
+
+accessRoutes.post('/me/invitation', async (c) => {
+  const body = await readBody(
+    c,
+    // `join`: they said that the data this account already has is theirs too.
+    z.object({ token: z.string().max(300), join: z.boolean().default(false) }),
+  )
+  const visitor = await currentVisitor(c)
+  if (!visitor) throw new ApiError(401, 'session_expired')
+  const page = await takeInvitation(c, visitor, body.token, body.join)
+  const contact = await contactOf(c, visitor.email)
+  return c.json({ me: await toMe(c, { ...visitor, contact }), page } satisfies InvitationAnswer)
 })
 
 /** Ties the trip to Google to this browser: nobody can hand somebody else an answer of theirs. */

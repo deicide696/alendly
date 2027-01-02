@@ -129,14 +129,19 @@ CREATE TABLE event_type_hosts (
 CREATE TABLE contacts (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
-  email_fp TEXT NOT NULL, -- HMAC of the e-mail, to find it without reading it
-  phone_fp TEXT NOT NULL, -- the same of the phone, which several people may share
+  -- HMAC of the e-mail, to find it without reading it. Only of whom the professional wrote down with
+  -- a phone alone, NULL.
+  email_fp TEXT,
+  phone_fp TEXT, -- the same of the phone, which several people may share
   google_fp TEXT, -- the same of their Google account, when Google does not run their mailbox
   data_enc TEXT NOT NULL,
+  client_of TEXT[] NOT NULL DEFAULT '{}', -- pages they already come to, in the word of the professional
+  claimed BOOLEAN NOT NULL, -- somebody proved to be them; until then, their invitation is good
   session_version INTEGER NOT NULL DEFAULT 1, -- a device that remembers an older one is forgotten
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
-  UNIQUE (project_id, email_fp)
+  UNIQUE (project_id, email_fp),
+  CHECK (email_fp IS NOT NULL OR phone_fp IS NOT NULL)
 );
 
 CREATE INDEX contacts_phone ON contacts (project_id, phone_fp);

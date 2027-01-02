@@ -55,6 +55,8 @@ export interface NewBooking {
     googleFp: string | null
     dataEnc: string
     update: boolean
+    /** Whoever books proved to be them. */
+    claimed: boolean
   }
   detailsEnc: string
   clientTimeZone: string
@@ -95,9 +97,10 @@ export async function book(db: Database, input: NewBooking): Promise<BookResult>
              WHERE id = ${contact.id}`
         : tx`
             INSERT INTO alendly.contacts
-              (id, project_id, email_fp, phone_fp, google_fp, data_enc, created_at, updated_at)
+              (id, project_id, email_fp, phone_fp, google_fp, data_enc, claimed, created_at,
+               updated_at)
             VALUES (${contact.id}, ${input.projectId}, ${contact.emailFp}, ${contact.phoneFp},
-                    ${contact.googleFp}, ${contact.dataEnc}, ${now}, ${now})
+                    ${contact.googleFp}, ${contact.dataEnc}, ${contact.claimed}, ${now}, ${now})
             ON CONFLICT DO NOTHING`,
       tx`
         WITH

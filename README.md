@@ -14,7 +14,7 @@ Corre en un Worker de Cloudflare con una base de datos de Supabase. Para un cons
 - **Con Google desde la primera pantalla.** Quien entra con su cuenta no escribe el nombre ni el correo. Y si lo prefieres, [solo con Google](docs/configuracion.md#solo-con-google).
 - **Quien vuelve solo confirma sus datos**: entra con Google, con un código a su correo o desde un dispositivo que ya la conoce.
 - **Mover y cancelar** con el enlace del correo, sin cuentas ni contraseñas.
-- **Enlace privado** para los clientes de antes: lo necesitan una sola vez. Después les basta entrar, y encuentran primero su día y hora de siempre.
+- **Los clientes de antes no empiezan de nuevo.** Los anotas en el panel y cada uno recibe un enlace personal, que usa una sola vez. Después les basta entrar, y encuentran primero su día y hora de siempre. También hay un enlace privado, igual para todos.
 - **Panel** al que se entra solo con Google, con citas, horario, días cerrados, tipos de cita y enlaces.
 
 ## Privacidad

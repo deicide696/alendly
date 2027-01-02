@@ -33,10 +33,12 @@ import {
   type Ctx,
 } from '../http.ts'
 import { openDetails, openMeeting } from '../jobs.ts'
+import { clientRoutes } from './clients.ts'
 
 export const panelRoutes = new Hono<App>()
 
 panelRoutes.use(hostOnly)
+panelRoutes.route('/clients', clientRoutes)
 
 panelRoutes.get('/state', async (c) => {
   const s = c.get('s')

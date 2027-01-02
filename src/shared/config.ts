@@ -43,15 +43,15 @@ const FontSchema = z.strictObject({
 
 /** What an e-mail can say of the appointment: {nombre} is the first name of whoever booked. */
 export const MAIL_WORDS = ['nombre', 'quien', 'fecha', 'hora'] as const
-const mailText = (max: number) =>
+const textWith = (words: readonly string[], max: number) =>
   z
     .string()
     .max(max)
     .refine(
-      (text) =>
-        [...text.matchAll(/\{([^}]*)\}/g)].every(([, word]) => MAIL_WORDS.includes(word as 'hora')),
-      `entre llaves solo van ${MAIL_WORDS.map((word) => `{${word}}`).join(', ')}`,
+      (text) => [...text.matchAll(/\{([^}]*)\}/g)].every(([, word]) => words.includes(word!)),
+      `entre llaves solo van ${words.map((word) => `{${word}}`).join(', ')}`,
     )
+const mailText = (max: number) => textWith(MAIL_WORDS, max)
 
 /** The e-mails whose words a project may change. Their dates, buttons and links stay. */
 export const MAIL_KINDS = [
@@ -103,6 +103,14 @@ export const ProjectSettingsSchema = z.strictObject({
     afterBooking: z.string().max(600).default(''),
     /** Beside the button to sign in, in the word this client uses for whoever comes back. */
     returning: z.string().min(1).max(60).default('¿Ya has reservado antes?'),
+    /** What the panel calls them, in plural. */
+    clients: z.string().min(1).max(30).default('Clientes'),
+    /** What the professional sends, by WhatsApp, to each one who came before the agenda. */
+    invitation: textWith(['nombre', 'enlace'], 600)
+      .refine((text) => text.includes('{enlace}'), 'falta {enlace}')
+      .default(
+        'Hola, {nombre}. Ahora puedes reservar tus citas en línea. Entra con este enlace, que es solo para ti: {enlace}',
+      ),
   }),
   support: z
     .strictObject({
@@ -193,7 +201,17 @@ export const EventRulesSchema = z.strictObject({
 export type EventRules = z.infer<typeof EventRulesSchema>
 
 /** Addresses of Alendly itself, which no page of a project may take. */
-const TAKEN = ['api', 'assets', 'brand', 'cita', 'citas', 'entrar', 'panel', 'privado']
+const TAKEN = [
+  'api',
+  'assets',
+  'brand',
+  'cita',
+  'citas',
+  'entrar',
+  'invitacion',
+  'panel',
+  'privado',
+]
 
 const EventTypeConfigSchema = z.strictObject({
   slug,

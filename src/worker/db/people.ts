@@ -7,29 +7,57 @@ export interface Contact {
   session_version: number
 }
 
-/** Somebody who proved the mailbox is theirs. */
+/** What the encrypted part of a contact says. Whoever books leaves it all. */
+export interface ContactData {
+  name: string
+  email?: string | undefined
+  phone?: string | undefined
+  minorName?: string | undefined
+}
+
+/** A contact with all that decides what it opens. */
 export interface KnownContact extends Contact {
+  email_fp: string | null
+  phone_fp: string | null
   /** The Google account they began with, when Google does not run their mailbox. */
   google_fp: string | null
-  /** The pages where they had an appointment, or booked with the private link that still opens. */
+  /** Somebody proved to be them. */
+  claimed: boolean
+  /** The pages they already come to, in the word of the professional. */
+  client_of: string[]
+  /** Those, and where they had an appointment or booked with the private link that still opens. */
   came_to: string[]
+  booked: boolean
+}
+
+/** The contacts of a project, to go on with what they have to fulfil. */
+export function contactsOf(
+  db: Database | Transaction,
+  project: { id: string; privateLinkVersion: number },
+  now: number,
+) {
+  return db`
+    SELECT c.*,
+           EXISTS (SELECT 1 FROM alendly.bookings b WHERE b.contact_id = c.id) AS booked,
+           ARRAY (
+             SELECT t.page
+               FROM alendly.bookings b JOIN alendly.event_types t ON t.id = b.event_type_id
+              WHERE b.contact_id = c.id
+                AND ((b.status = 'confirmed' AND b.ends_at <= ${now})
+                     OR b.private_link_version = ${project.privateLinkVersion})
+              UNION SELECT unnest(c.client_of)) AS came_to
+      FROM alendly.contacts c
+     WHERE c.project_id = ${project.id}`
 }
 
 export async function contactByFingerprint(
-  db: Database,
+  db: Database | Transaction,
   project: { id: string; privateLinkVersion: number },
   emailFp: string,
   now: number,
 ): Promise<KnownContact | null> {
   const [contact] = await db<KnownContact[]>`
-    SELECT id, data_enc, session_version, google_fp, ARRAY (
-             SELECT DISTINCT t.page
-               FROM alendly.bookings b JOIN alendly.event_types t ON t.id = b.event_type_id
-              WHERE b.contact_id = c.id
-                AND ((b.status = 'confirmed' AND b.ends_at <= ${now})
-                     OR b.private_link_version = ${project.privateLinkVersion})) AS came_to
-      FROM alendly.contacts c
-     WHERE project_id = ${project.id} AND email_fp = ${emailFp}`
+    ${contactsOf(db, project, now)} AND c.email_fp = ${emailFp}`
   return contact ?? null
 }
 
@@ -39,7 +67,7 @@ export async function contactById(db: Database, id: string): Promise<Contact | n
   return contact ?? null
 }
 
-/** Whoever booked last with that phone. */
+/** Whoever booked last with that phone, and has an e-mail to write to. */
 export async function contactByPhone(
   db: Database,
   projectId: string,
@@ -47,9 +75,21 @@ export async function contactByPhone(
 ): Promise<Contact | null> {
   const [contact] = await db<Contact[]>`
     SELECT id, data_enc, session_version FROM alendly.contacts
-     WHERE project_id = ${projectId} AND phone_fp = ${phoneFp}
+     WHERE project_id = ${projectId} AND phone_fp = ${phoneFp} AND email_fp IS NOT NULL
      ORDER BY updated_at DESC LIMIT 1`
   return contact ?? null
+}
+
+/** Says somebody proved to be them. Only the first one can: `false` means another was faster. */
+export async function claimContact(
+  db: Database,
+  contactId: string,
+  googleFp: string | null,
+): Promise<boolean> {
+  const { count } = await db`
+    UPDATE alendly.contacts SET claimed = true, google_fp = ${googleFp}
+     WHERE id = ${contactId} AND NOT claimed`
+  return count > 0
 }
 
 /** Every device that remembers this person forgets them. */

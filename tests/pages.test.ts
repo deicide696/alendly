@@ -201,7 +201,9 @@ describe('an appointment for a minor', () => {
     expect((await me(headers)).needsConsent).toBe(true)
     const next = { eventType: 'seguimiento', startsAt: friday('10:00') + WEEK }
     expect((await book(headers, next)).body.error).toBe('consent_missing')
-    const booked = await book(headers, { ...next, consentVersion: '2027-02' })
+    const accepted = { ...next, consentVersion: '2027-02' }
+    expect((await book(headers, accepted)).body.error).toBe('guardian_missing')
+    const booked = await book(headers, { ...accepted, guardian: true })
     expect(booked.body.outcome).toBe('booked')
     const given = await w.db`
       SELECT given_as FROM alendly.consents WHERE version = '2027-02'`

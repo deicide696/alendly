@@ -11,6 +11,7 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 | `src/worker/page.ts`    | La página, que sale del Worker con la marca, los tipos de cita y quién vuelve ya escritos en ella                                                     |
 | `src/worker/answers.ts` | Lo que un cliente alcanza a ver de un tipo de cita, de su cita y de sí mismo                                                                          |
 | `src/worker/visitor.ts` | La sesión de quien reserva, en una cookie, y cuándo se acaba                                                                                          |
+| `src/worker/clients.ts` | La lista de quienes ya venían y la invitación de cada uno                                                                                             |
 | `src/worker/db`         | Todas las consultas a la base. Reservar, mover y cancelar son una sola transacción cada una                                                           |
 | `src/worker/google`     | Conexión OAuth, horas ocupadas y eventos con Meet, sin librerías de Google                                                                            |
 | `src/worker/mail`       | Textos de los correos y envío por Resend                                                                                                              |
@@ -25,40 +26,41 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 
 ## Tablas
 
-| Tabla                              | Qué guarda                                                                                                                                         |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `projects`                         | Un proyecto por cliente: dirección, marca, textos y límites de citas                                                                               |
-| `project_files`                    | Logo y tipografías                                                                                                                                 |
-| `hosts`                            | El profesional: nombre, correo, zona horaria y las cuentas de Google que abren su panel                                                            |
-| `google_connections`               | La sesión de Google, cifrada, y los calendarios que bloquean cupos                                                                                 |
-| `schedule_rules`, `date_overrides` | Horario semanal y fechas con horario propio                                                                                                        |
-| `event_types`, `event_type_hosts`  | Tipos de cita, sus reglas y quién los atiende                                                                                                      |
-| `contacts`                         | Nombre, correo y celular, cifrados. Se buscan por una huella del correo o del celular. Con `googleOnly`, a veces también la de su cuenta de Google |
-| `bookings`                         | La cita. Fecha y estado en claro; lo demás, cifrado                                                                                                |
-| `consent_texts`, `consents`        | Cada versión del texto de autorización, y quién autorizó cuál                                                                                      |
-| `access_codes`                     | Códigos de un solo uso, sin guardar el código                                                                                                      |
-| `jobs`                             | Tareas pendientes, solo con identificadores                                                                                                        |
-| `rate_limits`                      | Intentos por dirección o por correo, bajo una huella                                                                                               |
+| Tabla                              | Qué guarda                                                                                                                                                                                                                                         |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projects`                         | Un proyecto por cliente: dirección, marca, textos y límites de citas                                                                                                                                                                               |
+| `project_files`                    | Logo y tipografías                                                                                                                                                                                                                                 |
+| `hosts`                            | El profesional: nombre, correo, zona horaria y las cuentas de Google que abren su panel                                                                                                                                                            |
+| `google_connections`               | La sesión de Google, cifrada, y los calendarios que bloquean cupos                                                                                                                                                                                 |
+| `schedule_rules`, `date_overrides` | Horario semanal y fechas con horario propio                                                                                                                                                                                                        |
+| `event_types`, `event_type_hosts`  | Tipos de cita, sus reglas y quién los atiende                                                                                                                                                                                                      |
+| `contacts`                         | Nombre, correo y celular, cifrados. Se buscan por una huella del correo o del celular. Con `googleOnly`, a veces también la de su cuenta de Google. Dicen a qué páginas ya venía la persona, según el profesional, y si alguien ya entró como ella |
+| `bookings`                         | La cita. Fecha y estado en claro; lo demás, cifrado                                                                                                                                                                                                |
+| `consent_texts`, `consents`        | Cada versión del texto de autorización, y quién autorizó cuál                                                                                                                                                                                      |
+| `access_codes`                     | Códigos de un solo uso, sin guardar el código                                                                                                                                                                                                      |
+| `jobs`                             | Tareas pendientes, solo con identificadores                                                                                                                                                                                                        |
+| `rate_limits`                      | Intentos por dirección o por correo, bajo una huella                                                                                                                                                                                               |
 
 ## Rutas
 
-| Ruta                                               | Para qué                                                                      |
-| -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `POST /api/event-types`                            | Los tipos de cita que abre el enlace privado                                  |
-| `POST /api/slots`                                  | Los cupos de un mes y del siguiente, agrupados por el día del cliente         |
-| `POST /api/bookings`                               | Reservar                                                                      |
-| `POST /api/google/sign-in`, `/finish`              | Entrar con Google, quien reserva o el profesional                             |
-| `POST /api/access/code`, `POST /api/access/verify` | Pedir un código con el correo o el celular, y cambiarlo por una sesión        |
-| `POST /api/me/remember`, `/forget`                 | Recordar a la persona en este dispositivo, u olvidarla en este o en todos     |
-| `POST /api/manage`, `/move`, `/cancel`             | Ver, mover o cancelar una cita con el enlace del correo                       |
-| `/api/panel/*`                                     | Citas, horario, tipos de cita, enlace privado, calendarios y borrado de datos |
-| `/api/google/start`, `/api/google/callback`        | Conectar Google Calendar                                                      |
+| Ruta                                               | Para qué                                                                                |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `POST /api/event-types`                            | Los tipos de cita que abre el enlace privado                                            |
+| `POST /api/slots`                                  | Los cupos de un mes y del siguiente, agrupados por el día del cliente                   |
+| `POST /api/bookings`                               | Reservar                                                                                |
+| `POST /api/google/sign-in`, `/finish`              | Entrar con Google, quien reserva o el profesional                                       |
+| `POST /api/access/code`, `POST /api/access/verify` | Pedir un código con el correo o el celular, y cambiarlo por una sesión                  |
+| `POST /api/me/remember`, `/forget`                 | Recordar a la persona en este dispositivo, u olvidarla en este o en todos               |
+| `POST /api/me/invitation`                          | Atar a la cuenta que entró el contacto que anotó el profesional                         |
+| `POST /api/manage`, `/move`, `/cancel`             | Ver, mover o cancelar una cita con el enlace del correo                                 |
+| `/api/panel/*`                                     | Citas, clientes, horario, tipos de cita, enlace privado, calendarios y borrado de datos |
+| `/api/google/start`, `/api/google/callback`        | Conectar Google Calendar                                                                |
 
 Leer tipos de cita y cupos es `POST` porque la petición puede llevar el código de un enlace, y en la dirección quedaría escrito en los registros.
 
 Entrar con Google o con un código responde quién es la persona, con su correo y su celular tapados, sus citas y lo que puede reservar. A quien vuelve con la sesión abierta, eso le llega escrito en la página.
 
-Páginas: `/` (nuevos, y quienes ya vinieron), `/<page>` (lo mismo, para otro servicio), `/privado#…` (clientes que Alendly todavía no conoce), `/citas`, `/cita#…`, `/panel` y `/entrar`, donde Google devuelve a la persona. Lo que va después de `#` no llega al servidor ni a sus registros.
+Páginas: `/` (nuevos, y quienes ya vinieron), `/<page>` (lo mismo, para otro servicio), `/privado#…` (clientes que Alendly todavía no conoce), `/invitacion#…` (el enlace personal de quien ya venía), `/citas`, `/cita#…`, `/panel` y `/entrar`, donde Google devuelve a la persona. Lo que va después de `#` no llega al servidor ni a sus registros.
 
 ## Decisiones
 
@@ -88,6 +90,11 @@ Páginas: `/` (nuevos, y quienes ya vinieron), `/<page>` (lo mismo, para otro se
 18. **Pocos viajes, y ninguno sin límite.** Desde un celular con mala señal se nota cada viaje al servidor. Por eso la página llega con todo lo que necesita para mostrarse, cada consulta de cupos trae dos meses y volver de Google no la carga otra vez. Ninguna respuesta se espera más de 15 segundos, o 30 si cambia algo: después la página lo dice y deja intentar de nuevo, y lo que solo es leer lo intenta sola cuando vuelve la conexión. Volver a enviar la misma reserva no crea otra, porque lleva el mismo identificador.
 19. **El enlace privado se necesita una sola vez.** Quien entra con Google o con un código y ya tuvo una cita recibe en la página pública lo que abre el enlace: los tipos de cita de clientes y su límite de citas próximas. «Ya tuvo una cita» es que una confirmada haya terminado, o que haya reservado con el enlace privado vigente. Si el profesional cambia el enlace, quien solo reservó con el anterior y nunca vino deja de verlos. Una cita de la página pública que se canceló no cuenta, y escribir el correo de otra persona tampoco.
 20. **El horario de siempre no espera al calendario.** Si en las últimas seis citas de alguien se repiten tipo, día de la semana y hora, la página llega con las próximas fechas de ese horario y las cruza con los cupos que de todos modos pide al abrir. Así no hay otra consulta a Google, y solo se ofrecen las que están libres.
-21. **Solo con Google es una opción, no otro código.** Con `googleOnly`, el servidor cierra lo demás: no manda ni recibe códigos, no acepta una reserva sin sesión de Google ni con un correo escrito, y deja de reconocer las sesiones que empezaron con un código. Cerrarlo solo en la página no serviría, porque cualquiera puede llamar a la API. En este modo entran también las cuentas de Google con un correo que Google no administra, como uno de Hotmail. De esas, Google no dice de quién es hoy el buzón, así que el contacto queda atado a la cuenta con la que empezó, por una huella de su identificador: otra cuenta con ese mismo correo no entra. Por lo mismo tampoco abre un contacto que alguien creó escribiendo ese correo. Si Google falla, quitar la opción devuelve el formulario y el código.
+21. **Solo con Google es una opción, no otro código.** Con `googleOnly`, el servidor cierra lo demás: no manda ni recibe códigos, no acepta una reserva sin sesión de Google ni con un correo escrito, y deja de reconocer las sesiones que empezaron con un código. Cerrarlo solo en la página no serviría, porque cualquiera puede llamar a la API. En este modo entran también las cuentas de Google con un correo que Google no administra, como uno de Hotmail. De esas, Google no dice de quién es hoy el buzón, así que el contacto queda atado a la cuenta con la que empezó, por una huella de su identificador: otra cuenta con ese mismo correo no entra. Por lo mismo tampoco abre un contacto que alguien creó escribiendo ese correo. Si el correo lo anotó el profesional, el contacto es de la primera cuenta que entra con él. Si Google falla, quitar la opción devuelve el formulario y el código.
 22. **Cada servicio, en su página.** Un tipo de cita puede llevar `page`, y entonces se ofrece en esa dirección y no en la principal. Ser cliente, el límite de citas próximas, el horario de siempre y el enlace privado son de cada página: quien vino solo no ve las citas de equipo, y quien vino con su equipo puede empezar solo. El enlace privado dice de qué página es, y su firma no deja cambiarla. En los correos esa dirección no sale: el botón para reservar de nuevo abre la cita cancelada, y desde ahí se llega.
 23. **Lo del menor se pregunta una vez.** El nombre queda cifrado en el contacto del representante, y las citas siguientes son para esa misma persona sin volver a pedir la autorización, mientras su texto no cambie. Solo sirve la que se dio como representante: la que un adulto dio para sí no cubre a un menor. Quien canceló antes de venir vuelve a responder. Las citas con acompañante no lo heredan, porque a esas viene el adulto.
+24. **Quien ya venía no empieza de nuevo.** El profesional anota en el panel a quienes ya atiende, con su nombre y su celular o su correo, y a cada uno le envía un enlace personal. Quien lo abre y entra queda atado a ese contacto, con su cuenta, y desde ese momento es un cliente. Sin el enlace también queda reconocido si su correo es el que anotó el profesional.
+    - El enlace sirve una sola vez. Antes de entrar no muestra nada, y después solo lo abre la misma cuenta.
+    - Si esa cuenta ya tenía datos de alguien, la página pregunta antes de unirlos, porque el enlace se pudo abrir en el dispositivo de otra persona. Un menor y un adulto que viene para sí no se unen nunca.
+    - Si alguien reserva como nuevo con el celular de una persona de la lista, la página no se lo dice: cualquiera podría escribir un celular para saber si es de un cliente. Lo ve el profesional en el panel, y decide si son la misma persona.
+    - Nadie autoriza por otro. La autorización de datos se pide en la primera reserva, y si es para un menor, la persona dice además que es su representante.
