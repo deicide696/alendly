@@ -63,7 +63,7 @@ pnpm test:e2e                    # los recorridos completos en un navegador
 pnpm build && pnpm test:package  # el paquete, instalado y publicado desde otro proyecto
 ```
 
-Para sacar una versión, cambia el número en `package.json` y en las direcciones de `README.md` y `docs/instalacion.md`, escribe qué trae en `CHANGELOG.md` y pon en `main` una etiqueta con ese número, como `v0.1.0`. GitHub prueba el paquete y lo publica.
+Para sacar una versión, cambia el número en `package.json` y en las direcciones de `README.md` y `docs/instalacion.md`, y escribe qué trae en `CHANGELOG.md`. Cuando llega a `main`, GitHub prueba el paquete y la publica.
 
 ## Licencia
 
