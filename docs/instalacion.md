@@ -90,13 +90,14 @@ En Resend, verifica el dominio de `mail.from` y crea una llave que solo pueda en
 
 ## 5. Cloudflare
 
-El dominio tiene que estar activo en tu cuenta. En **My Profile › API Tokens**, crea un token con estos permisos, todos en **Edit**. Es `CLOUDFLARE_API_TOKEN`.
+El dominio tiene que estar activo en tu cuenta. En **My Profile › API Tokens**, crea un token con estos permisos. Es `CLOUDFLARE_API_TOKEN`.
 
-| Tipo    | Permiso         | Para qué                        |
-| ------- | --------------- | ------------------------------- |
-| Account | Workers Scripts | Publicar la agenda              |
-| Account | Hyperdrive      | Conectarla con la base de datos |
-| Zone    | Workers Routes  | Ponerla en tu dirección         |
+| Tipo    | Permiso          | Nivel | Para qué                        |
+| ------- | ---------------- | ----- | ------------------------------- |
+| Account | Workers Scripts  | Edit  | Publicar la agenda              |
+| Account | Hyperdrive       | Edit  | Conectarla con la base de datos |
+| Account | Account Settings | Read  | Saber cuál es tu cuenta         |
+| Zone    | Workers Routes   | Edit  | Ponerla en tu dirección         |
 
 Dale solo la cuenta y el dominio donde vivirá la agenda. Si ve más de una cuenta, di cuál en `CLOUDFLARE_ACCOUNT_ID`.
 

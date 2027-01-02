@@ -49,7 +49,7 @@ export class Cloudflare {
     if (answer?.success) return answer
     if (response.status === 401 || response.status === 403) {
       throw new CloudflareError(
-        'Cloudflare no aceptó CLOUDFLARE_API_TOKEN. Necesita los permisos Workers Scripts, Hyperdrive y Workers Routes, los tres en Edit.',
+        'Cloudflare no aceptó CLOUDFLARE_API_TOKEN. Necesita Workers Scripts, Hyperdrive y Workers Routes en Edit, y Account Settings en Read.',
       )
     }
     const said = answer?.errors?.map(({ code, message }) => `${message} (${code})`).join(' ')
@@ -62,7 +62,7 @@ export class Cloudflare {
     if (result.length === 1) return result[0]!.id
     throw new CloudflareError(
       result.length === 0
-        ? 'CLOUDFLARE_API_TOKEN no da acceso a ninguna cuenta de Cloudflare.'
+        ? 'CLOUDFLARE_API_TOKEN no dice de qué cuenta es: agrégale el permiso Account Settings en Read, o pon la cuenta en CLOUDFLARE_ACCOUNT_ID.'
         : 'CLOUDFLARE_API_TOKEN ve varias cuentas: di cuál en CLOUDFLARE_ACCOUNT_ID.',
     )
   }
