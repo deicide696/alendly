@@ -15,7 +15,7 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 | `src/worker/crypto.ts` | Cifrado, huellas de correo, códigos y enlaces firmados                                                                                                |
 | `src/web`              | Página de reserva, mis citas y panel, en Preact                                                                                                       |
 | `src/dev`              | Google y Resend simulados, y un Postgres local, para trabajar y probar sin cuentas                                                                    |
-| `scripts`              | `dev.ts`, `migrate.ts`, `apply-config.ts` y `new-secrets.ts`                                                                                          |
+| `scripts`              | `dev.ts`, `migrate.ts`, `apply-config.ts`, `backup.ts` y `new-secrets.ts`                                                                             |
 | `tests`, `e2e`         | Pruebas contra un Postgres de verdad, y recorridos en un navegador                                                                                    |
 | `config/ejemplo`       | Un profesional ficticio                                                                                                                               |
 | `migrations`           | El esquema de la base                                                                                                                                 |

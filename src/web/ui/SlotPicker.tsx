@@ -1,0 +1,200 @@
+import { useEffect, useMemo, useState } from 'preact/hooks'
+import type { SlotsAnswer } from '../../shared/api.ts'
+import { formatDay, formatTime, formatZone } from '../../shared/format.ts'
+import { locale, myTimeZone } from '../project.ts'
+import { Loading, LoadFailed, useLoad } from './controls.tsx'
+
+type Month = { year: number; month: number } // 1 to 12
+
+const DAY = 86_400_000
+const keyOf = ({ year, month }: Month) => `${year}-${String(month).padStart(2, '0')}`
+const plus = ({ year, month }: Month, n: number): Month => {
+  const date = new Date(Date.UTC(year, month - 1 + n, 1))
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }
+}
+/** The day of a moment in a time zone, as 2027-01-08. */
+const dayOf = (at: number, timeZone: string) => {
+  const options = { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' } as const
+  const parts = new Intl.DateTimeFormat('en-US', options).formatToParts(at)
+  const part = (type: string) => parts.find((p) => p.type === type)!.value
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+const monthOf = (day: string): Month => ({
+  year: Number(day.slice(0, 4)),
+  month: Number(day.slice(5, 7)),
+})
+const noon = (day: string) => Date.parse(`${day}T12:00:00Z`)
+
+const WEEKDAYS = Array.from({ length: 7 }, (_, i) => {
+  const monday = Date.UTC(2027, 0, 4)
+  const name = (weekday: 'short' | 'long') =>
+    new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday }).format(monday + i * DAY)
+  return { short: name('short').replace('.', '').slice(0, 2), long: name('long') }
+})
+
+/** A month, the days that have room and the times of the chosen day. */
+export function SlotPicker({
+  load,
+  maxDaysAhead,
+  timeZone,
+  onTimeZone,
+  onPick,
+  picked,
+}: {
+  load: (month: string, timeZone: string, signal: AbortSignal) => Promise<SlotsAnswer>
+  maxDaysAhead: number
+  timeZone: string
+  /** Without it the time zone cannot be changed: the panel works in the one of the host. */
+  onTimeZone?: (timeZone: string) => void
+  onPick: (startsAt: number) => void
+  picked?: number | null
+}) {
+  const now = useMemo(() => Date.now(), [])
+  const first = monthOf(dayOf(now, timeZone))
+  const last = monthOf(dayOf(now + maxDaysAhead * DAY, timeZone))
+  const [month, setMonth] = useState<Month>(() =>
+    picked ? monthOf(dayOf(picked, timeZone)) : first,
+  )
+  const [chosen, setChosen] = useState<string | null>(() =>
+    picked ? dayOf(picked, timeZone) : null,
+  )
+  const key = keyOf(month)
+  const slots = useLoad(
+    async (signal) => ({ key, days: (await load(key, timeZone, signal)).days }),
+    [key, timeZone],
+  )
+  const days = slots.data?.key === key ? slots.data.days : undefined
+  const day = days && chosen && days[chosen] ? chosen : (days && Object.keys(days)[0]) || null
+
+  // At the end of a month there may be nothing left in it: go on to the next one.
+  useEffect(() => {
+    const empty = days && Object.keys(days).length === 0
+    if (empty && key === keyOf(first) && key < keyOf(last)) setMonth(plus(month, 1))
+  }, [days])
+
+  if (slots.error) return <LoadFailed error={slots.error} retry={slots.reload} />
+
+  return (
+    <div class="picker">
+      <div>
+        <div class="month">
+          <button
+            type="button"
+            class="arrow"
+            aria-label="Mes anterior"
+            disabled={key <= keyOf(first)}
+            onClick={() => setMonth(plus(month, -1))}
+          >
+            ‹
+          </button>
+          <h2 aria-live="polite">
+            {new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'long', year: 'numeric' })
+              .format(Date.UTC(month.year, month.month - 1, 1))
+              .replace(' de ', ' ')}
+          </h2>
+          <button
+            type="button"
+            class="arrow"
+            aria-label="Mes siguiente"
+            disabled={key >= keyOf(last)}
+            onClick={() => setMonth(plus(month, 1))}
+          >
+            ›
+          </button>
+        </div>
+        <div class="days" aria-busy={!days}>
+          {WEEKDAYS.map((weekday) => (
+            <abbr key={weekday.long} title={weekday.long}>
+              {weekday.short}
+            </abbr>
+          ))}
+          {cells(month).map((cell, i) =>
+            cell ? (
+              <button
+                type="button"
+                key={cell}
+                disabled={!days?.[cell]}
+                aria-pressed={cell === day}
+                aria-label={formatDay(noon(cell), 'UTC', locale)}
+                onClick={() => setChosen(cell)}
+              >
+                {Number(cell.slice(8))}
+              </button>
+            ) : (
+              <span key={`blank-${i}`} />
+            ),
+          )}
+        </div>
+      </div>
+      <div class="times">
+        {!days && <Loading text="Buscando horarios…" />}
+        {days && !day && <p>Este mes no tiene horarios libres.</p>}
+        {days && day && (
+          <>
+            <h2>{formatDay(noon(day), 'UTC', locale)}</h2>
+            <ul>
+              {days[day]!.map((at) => (
+                <li key={at}>
+                  <button type="button" class="time" onClick={() => onPick(at)}>
+                    {formatTime(at, timeZone, locale)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {onTimeZone && <TimeZone value={timeZone} onChange={onTimeZone} />}
+      </div>
+    </div>
+  )
+}
+
+/** The days of a month from Monday to Sunday, with the blanks before the first. */
+function cells({ year, month }: Month): (string | null)[] {
+  const start = new Date(Date.UTC(year, month - 1, 1))
+  const blanks = (start.getUTCDay() + 6) % 7
+  const length = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return [
+    ...Array.from({ length: blanks }, () => null),
+    ...Array.from(
+      { length },
+      (_, i) => `${keyOf({ year, month })}-${String(i + 1).padStart(2, '0')}`,
+    ),
+  ]
+}
+
+function TimeZone({ value, onChange }: { value: string; onChange: (zone: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const zones = useMemo(
+    () => (open ? [...new Set([myTimeZone, ...Intl.supportedValuesOf('timeZone')])] : []),
+    [open],
+  )
+  if (open) {
+    return (
+      <label class="zone field">
+        Zona horaria
+        <select
+          value={value}
+          onChange={(event) => {
+            onChange(event.currentTarget.value)
+            setOpen(false)
+          }}
+        >
+          {zones.map((zone) => (
+            <option key={zone} value={zone}>
+              {zone.replaceAll('_', ' ')}
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+  }
+  return (
+    <p class="zone">
+      Zona horaria: {formatZone(Date.now(), value, locale)}.{' '}
+      <button type="button" class="button link" onClick={() => setOpen(true)}>
+        Cambiar
+      </button>
+    </p>
+  )
+}

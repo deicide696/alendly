@@ -14,14 +14,20 @@
     "node": ">=22.19"
   },
   "scripts": {
+    "dev": "node scripts/dev.ts",
+    "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "secrets": "node scripts/new-secrets.ts",
-    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
+    "db:migrate": "node scripts/migrate.ts",
+    "db:backup": "node scripts/backup.ts save",
+    "db:restore": "node scripts/backup.ts restore",
     "config:check": "node scripts/apply-config.ts --check",
-    "config:apply": "node --env-file-if-exists=.env scripts/apply-config.ts"
+    "config:apply": "node scripts/apply-config.ts",
+    "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {
     "hono": "^5.0.6",
