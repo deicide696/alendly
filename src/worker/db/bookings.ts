@@ -48,7 +48,14 @@ export interface NewBooking {
   /** Hosts whose hours and calendar were just read as free at that time. */
   freeHosts: string[]
   startsAt: number
-  contact: { id: string; emailFp: string; phoneFp: string; dataEnc: string; update: boolean }
+  contact: {
+    id: string
+    emailFp: string
+    phoneFp: string
+    googleFp: string | null
+    dataEnc: string
+    update: boolean
+  }
   detailsEnc: string
   clientTimeZone: string
   privateLinkVersion: number | null
@@ -88,9 +95,9 @@ export async function book(db: Database, input: NewBooking): Promise<BookResult>
              WHERE id = ${contact.id}`
         : tx`
             INSERT INTO alendly.contacts
-              (id, project_id, email_fp, phone_fp, data_enc, created_at, updated_at)
+              (id, project_id, email_fp, phone_fp, google_fp, data_enc, created_at, updated_at)
             VALUES (${contact.id}, ${input.projectId}, ${contact.emailFp}, ${contact.phoneFp},
-                    ${contact.dataEnc}, ${now}, ${now})
+                    ${contact.googleFp}, ${contact.dataEnc}, ${now}, ${now})
             ON CONFLICT DO NOTHING`,
       tx`
         WITH

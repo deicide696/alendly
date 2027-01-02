@@ -30,7 +30,8 @@ export async function servePage(c: Ctx): Promise<Response> {
   const data: PublicProject = {
     slug: project.slug,
     settings,
-    turnstileSiteKey: c.env.TURNSTILE_SITE_KEY || null,
+    // Google is check enough.
+    turnstileSiteKey: (!settings.googleOnly && c.env.TURNSTILE_SITE_KEY) || null,
     google: googleConfigured(c.get('s')),
     eventTypes: eventTypes && offered(eventTypes, 'public').map(toPublic),
     me,

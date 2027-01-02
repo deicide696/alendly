@@ -9,6 +9,8 @@ export interface Contact {
 
 /** Somebody who proved the mailbox is theirs. */
 export interface KnownContact extends Contact {
+  /** The Google account they began with, when Google does not run their mailbox. */
+  google_fp: string | null
   /** They had an appointment, or booked with the private link that still opens. */
   came_before: boolean
 }
@@ -20,7 +22,7 @@ export async function contactByFingerprint(
   now: number,
 ): Promise<KnownContact | null> {
   const [contact] = await db<KnownContact[]>`
-    SELECT id, data_enc, session_version, EXISTS (
+    SELECT id, data_enc, session_version, google_fp, EXISTS (
              SELECT 1 FROM alendly.bookings b
               WHERE b.contact_id = c.id
                 AND ((b.status = 'confirmed' AND b.ends_at <= ${now})

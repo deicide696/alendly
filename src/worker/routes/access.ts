@@ -52,7 +52,13 @@ const mailboxOrPhone = z
     return z.NEVER
   })
 
+/** A code by e-mail is one of the ways in that `googleOnly` closes. */
+function checkCodes(c: Ctx): void {
+  if (c.get('project').settings.googleOnly) throw new ApiError(403, 'google_only')
+}
+
 accessRoutes.post('/access/code', async (c) => {
+  checkCodes(c)
   const { to, turnstileToken } = await readBody(
     c,
     z.object({ to: mailboxOrPhone, turnstileToken: z.string().max(4000).optional() }),
@@ -95,6 +101,7 @@ async function mailboxOfPhone(c: Ctx, phone: string): Promise<string | null> {
 }
 
 accessRoutes.post('/access/verify', async (c) => {
+  checkCodes(c)
   const body = await readBody(c, z.object({ id: z.uuid(), code: z.string().regex(/^\d{6}$/) }))
   const s = c.get('s')
   await limit(c, 'verify-ip', ip(c), 40, HOUR)
@@ -110,7 +117,8 @@ accessRoutes.post('/access/verify', async (c) => {
   if (!address || !(await useAccessCode(s.db, code.id, s.now))) {
     throw new ApiError(401, 'wrong_code')
   }
-  return c.json({ me: await toMe(c, await signInVisitor(c, { email: address })) })
+  const visitor = await signInVisitor(c, { email: address, google: null })
+  return c.json({ me: await toMe(c, visitor!) })
 })
 
 accessRoutes.post('/me/remember', async (c) => {
@@ -197,12 +205,13 @@ accessRoutes.post('/google/sign-in/finish', async (c) => {
     await openHostSession(c, host, account.email)
     return c.json({ me: null, person: null } satisfies GoogleAnswer)
   }
-  if (!account.trusted) {
-    const person = { name: account.name, email: account.email }
-    return c.json({ me: null, person } satisfies GoogleAnswer)
-  }
-  const visitor = await signInVisitor(c, { email: account.email, googleName: account.name })
-  return c.json({ me: await toMe(c, visitor), person: null } satisfies GoogleAnswer)
+  const { name, email, verified, trusted } = account
+  const project = c.get('project')
+  const fp = trusted ? null : await s.vault.googleFingerprint(project.id, account.id)
+  const visitor = verified ? await signInVisitor(c, { email, google: { name, fp } }) : null
+  if (visitor) return c.json({ me: await toMe(c, visitor), person: null } satisfies GoogleAnswer)
+  if (project.settings.googleOnly) throw new ApiError(403, 'account_not_trusted')
+  return c.json({ me: null, person: { name, email } } satisfies GoogleAnswer)
 })
 
 function tripContext(c: Ctx): string {

@@ -74,7 +74,7 @@ export async function toMe(
       name: data.name,
       phoneHint: `••• ${data.phone.replaceAll(/\D/g, '').slice(-4)}`,
     },
-    googleName: visitor.googleName,
+    googleName: visitor.google?.name ?? null,
     remembered: visitor.remembered,
     needsConsent: !consented,
     eventTypes: theirs.map(toPublic),

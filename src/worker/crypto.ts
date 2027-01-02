@@ -7,7 +7,13 @@ import { CODE_DIGITS } from '../shared/api.ts'
 
 type Purpose = 'contact' | 'booking' | 'google' | 'session' | 'code'
 type SignPurpose =
-  'email-fp' | 'phone-fp' | 'manage-link' | 'private-link' | 'access-code' | 'rate-limit'
+  | 'email-fp'
+  | 'phone-fp'
+  | 'google-fp'
+  | 'manage-link'
+  | 'private-link'
+  | 'access-code'
+  | 'rate-limit'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -95,6 +101,10 @@ export class Vault {
   async phoneFingerprint(projectId: string, phone: string): Promise<string> {
     const digits = phone.replaceAll(/\D/g, '').slice(-9)
     return toBase64Url(await this.#sign('phone-fp', `${projectId}:${digits}`))
+  }
+
+  async googleFingerprint(projectId: string, accountId: string): Promise<string> {
+    return toBase64Url(await this.#sign('google-fp', `${projectId}:${accountId}`))
   }
 
   async rateLimitKey(parts: string): Promise<string> {

@@ -23,6 +23,7 @@ Aplicarlo otra vez no duplica nada:
 | `brand.url`                 | Opcional. El sitio, en `https`: el nombre de cada página lleva allá                                                                                              |
 | `brand.colors`              | `primary`, `onPrimary` (texto sobre el principal), `background`, `surface` (tarjetas), `text`                                                                    |
 | `brand.fonts`               | Opcional. `heading` y `body`, cada una con `family` y un `file` `.woff2`                                                                                         |
+| `googleOnly`                | `true` deja entrar y reservar solo con Google: sin código por correo ni datos escritos. Si no lo escribes, es `false`. Mira [abajo](#solo-con-google)            |
 | `texts`                     | `welcome`, `privateWelcome` (enlace privado), `afterBooking` (al terminar) y `returning` (la pregunta sobre el botón de Google, para quien vuelve)               |
 | `support`                   | `whatsapp` (solo números, con el código del país), `whatsappMessage`, `whatsappLabel` (lo que dice el enlace) y `email`                                          |
 | `whatNext`                  | Opcional. Lo que sigue después de reservar, por el `slug` de cada tipo de cita: `intro`, `title` y de uno a cinco `steps`. Sale al terminar y en la confirmación |
@@ -37,6 +38,15 @@ Aplicarlo otra vez no duplica nada:
 | `mail.texts`                | Opcional. Las palabras de cada correo. Mira [abajo](#los-correos)                                                                                                |
 | `mail.signature`            | Opcional. `farewell` y `name`                                                                                                                                    |
 | `mail.footer`               | Opcional. La última línea de lo que recibe quien reserva                                                                                                         |
+
+### Solo con Google
+
+Con `"googleOnly": true`, el servidor no manda códigos, no recibe reservas de quien no ha entrado con Google y deja de reconocer a quien entró con un código. El enlace de cada correo sigue abriendo su cita, para verla, moverla o cancelarla.
+
+- Sirve cualquier cuenta de Google, también una con correo de Hotmail, Outlook o de una empresa.
+- No hace falta Turnstile.
+- Quien abre la página dentro de Instagram o Facebook tiene que pasarla al navegador: ahí Google no deja entrar.
+- Si Google falla, nadie puede reservar. Con `false`, y aplicando el archivo otra vez, vuelven el formulario y el código.
 
 ### Los correos
 

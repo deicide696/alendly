@@ -94,9 +94,12 @@ publicRoutes.post('/bookings', async (c) => {
   const body = await readBody(c, BookingSchema)
   const s = c.get('s')
   const project = c.get('project')
-  const { privacy, mail } = project.settings
+  const { privacy, mail, googleOnly } = project.settings
+  const typed = body.person?.email
+  if (googleOnly && typed) throw new ApiError(403, 'google_only')
   // Whoever types an address books as anybody would, even if this browser knows somebody else.
-  const visitor = body.person?.email ? null : await currentVisitor(c)
+  const visitor = typed ? null : await currentVisitor(c)
+  if (googleOnly && !visitor) throw new ApiError(401, 'session_expired')
 
   // The same request, sent again by a bad connection, gets the same answer.
   const before = await bookingOfRequest(s.db, project.id, body.idempotencyKey)
@@ -108,7 +111,7 @@ publicRoutes.post('/bookings', async (c) => {
   if (door !== 'public' && !visitor) throw new ApiError(401, 'session_expired')
   const eventType = await findEventType(c, body.eventType, door)
 
-  const address = visitor?.email ?? body.person?.email
+  const address = visitor?.email ?? typed
   // Only somebody who proved the mailbox is theirs may use, or change, what is stored.
   const known = visitor?.contact ?? null
   const stored = known ? await openContact(c, known) : null
@@ -152,6 +155,7 @@ publicRoutes.post('/bookings', async (c) => {
       id: contactId,
       emailFp: await s.vault.emailFingerprint(project.id, address),
       phoneFp: await s.vault.phoneFingerprint(project.id, phone),
+      googleFp: visitor?.google?.fp ?? null,
       dataEnc: await s.vault.seal('contact', `contact:${contactId}`, contactData),
       update: known !== null,
     },

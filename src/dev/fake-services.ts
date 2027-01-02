@@ -23,6 +23,8 @@ export interface FakeEvent {
 }
 
 interface Account {
+  /** Their code, when it is not said. */
+  sub?: string
   email: string
   email_verified: boolean
   name: string
@@ -102,9 +104,10 @@ export class FakeServices {
     const body = new URLSearchParams(String(init.body))
     if (this.revoked) return json({ error: 'invalid_grant' }, 400)
     if (body.get('grant_type') === 'refresh_token') return json({ access_token: 'fake-access' })
-    const account = this.accounts[body.get('code') ?? '']
+    const code = body.get('code') ?? ''
+    const account = this.accounts[code]
     if (!account) return json({ error: 'invalid_grant' }, 400)
-    const claims = Buffer.from(JSON.stringify(account)).toString('base64url')
+    const claims = Buffer.from(JSON.stringify({ sub: code, ...account })).toString('base64url')
     return json({
       access_token: 'fake-access',
       refresh_token: 'fake-refresh',

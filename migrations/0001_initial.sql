@@ -130,6 +130,7 @@ CREATE TABLE contacts (
   project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
   email_fp TEXT NOT NULL, -- HMAC of the e-mail, to find it without reading it
   phone_fp TEXT NOT NULL, -- the same of the phone, which several people may share
+  google_fp TEXT, -- the same of their Google account, when Google does not run their mailbox
   data_enc TEXT NOT NULL,
   session_version INTEGER NOT NULL DEFAULT 1, -- a device that remembers an older one is forgotten
   created_at BIGINT NOT NULL,

@@ -101,7 +101,10 @@ export interface MeAnswer {
 export interface GoogleAnswer {
   /** Whoever signed in to book. */
   me: MeAnswer | null
-  /** When Google cannot vouch for the address: it fills in the form, and proves nothing. */
+  /**
+   * When Google cannot vouch for the address: it fills in the form, and proves nothing. Never with
+   * `googleOnly`, where there is no form.
+   */
   person: { name: string; email: string } | null
 }
 

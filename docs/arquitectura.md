@@ -25,20 +25,20 @@ Un solo Worker de Cloudflare atiende la página de reserva, el panel del profesi
 
 ## Tablas
 
-| Tabla                              | Qué guarda                                                                              |
-| ---------------------------------- | --------------------------------------------------------------------------------------- |
-| `projects`                         | Un proyecto por cliente: dirección, marca, textos y límites de citas                    |
-| `project_files`                    | Logo y tipografías                                                                      |
-| `hosts`                            | El profesional: nombre, correo, zona horaria y las cuentas de Google que abren su panel |
-| `google_connections`               | La sesión de Google, cifrada, y los calendarios que bloquean cupos                      |
-| `schedule_rules`, `date_overrides` | Horario semanal y fechas con horario propio                                             |
-| `event_types`, `event_type_hosts`  | Tipos de cita, sus reglas y quién los atiende                                           |
-| `contacts`                         | Nombre, correo y celular, cifrados. Se buscan por una huella del correo o del celular   |
-| `bookings`                         | La cita. Fecha y estado en claro; lo demás, cifrado                                     |
-| `consent_texts`, `consents`        | Cada versión del texto de autorización, y quién autorizó cuál                           |
-| `access_codes`                     | Códigos de un solo uso, sin guardar el código                                           |
-| `jobs`                             | Tareas pendientes, solo con identificadores                                             |
-| `rate_limits`                      | Intentos por dirección o por correo, bajo una huella                                    |
+| Tabla                              | Qué guarda                                                                                                                                         |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projects`                         | Un proyecto por cliente: dirección, marca, textos y límites de citas                                                                               |
+| `project_files`                    | Logo y tipografías                                                                                                                                 |
+| `hosts`                            | El profesional: nombre, correo, zona horaria y las cuentas de Google que abren su panel                                                            |
+| `google_connections`               | La sesión de Google, cifrada, y los calendarios que bloquean cupos                                                                                 |
+| `schedule_rules`, `date_overrides` | Horario semanal y fechas con horario propio                                                                                                        |
+| `event_types`, `event_type_hosts`  | Tipos de cita, sus reglas y quién los atiende                                                                                                      |
+| `contacts`                         | Nombre, correo y celular, cifrados. Se buscan por una huella del correo o del celular. Con `googleOnly`, a veces también la de su cuenta de Google |
+| `bookings`                         | La cita. Fecha y estado en claro; lo demás, cifrado                                                                                                |
+| `consent_texts`, `consents`        | Cada versión del texto de autorización, y quién autorizó cuál                                                                                      |
+| `access_codes`                     | Códigos de un solo uso, sin guardar el código                                                                                                      |
+| `jobs`                             | Tareas pendientes, solo con identificadores                                                                                                        |
+| `rate_limits`                      | Intentos por dirección o por correo, bajo una huella                                                                                               |
 
 ## Rutas
 
@@ -76,7 +76,7 @@ Páginas: `/` (nuevos, y quienes ya vinieron), `/privado#…` (clientes que Alen
 12. **Dentro del plan gratuito.** Cada petición tiene 10 ms de cómputo en Cloudflare. Por eso la configuración ya revisada se recuerda, los cupos se calculan sin preguntar la zona horaria de cada uno y la cola atiende 10 tareas a la vez.
 13. **El Worker no entra como dueño de la base.** Las tablas viven en el esquema `alendly`, que la API pública de Supabase no ve, y además tienen activada la seguridad por filas. El Worker entra por Hyperdrive con el rol `alendly_worker`, que lee y escribe filas pero no puede cambiar ni borrar tablas. Las copias entran con otro, `alendly_backup`, que solo lee. Alendly no usa las llaves ni la API de Supabase: habla Postgres, y por eso también corre sobre cualquier otro Postgres. Las pruebas usan el 17, el mismo que da Supabase.
 14. **Escribir un correo o un celular no muestra nada de nadie.** Alendly reconoce a una persona solo si demuestra que el buzón es suyo, de una de estas maneras:
-    - Con Google, cuando [Google garantiza el correo](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token): los de Gmail y los de Google Workspace. Con cualquier otro, Google solo ahorra escribir el nombre y el correo.
+    - Con Google, cuando [Google garantiza el correo](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token): los de Gmail y los de Google Workspace. Con cualquier otro, Google solo ahorra escribir el nombre y el correo, salvo en el modo de la decisión 21.
     - Con un código. Si escribe su celular, el código llega al correo con el que reservó. Si nadie reservó con ese celular, no sale nada y la respuesta es la misma.
     - Con un dispositivo que la recuerda.
 
@@ -88,3 +88,4 @@ Páginas: `/` (nuevos, y quienes ya vinieron), `/privado#…` (clientes que Alen
 18. **Pocos viajes, y ninguno sin límite.** Desde un celular con mala señal se nota cada viaje al servidor. Por eso la página llega con todo lo que necesita para mostrarse, cada consulta de cupos trae dos meses y volver de Google no la carga otra vez. Ninguna respuesta se espera más de 15 segundos, o 30 si cambia algo: después la página lo dice y deja intentar de nuevo, y lo que solo es leer lo intenta sola cuando vuelve la conexión. Volver a enviar la misma reserva no crea otra, porque lleva el mismo identificador.
 19. **El enlace privado se necesita una sola vez.** Quien entra con Google o con un código y ya tuvo una cita recibe en la página pública lo que abre el enlace: los tipos de cita de clientes y su límite de citas próximas. «Ya tuvo una cita» es que una confirmada haya terminado, o que haya reservado con el enlace privado vigente. Si el profesional cambia el enlace, quien solo reservó con el anterior y nunca vino deja de verlos. Una cita de la página pública que se canceló no cuenta, y escribir el correo de otra persona tampoco.
 20. **El horario de siempre no espera al calendario.** Si en las últimas seis citas de alguien se repiten tipo, día de la semana y hora, la página llega con las próximas fechas de ese horario y las cruza con los cupos que de todos modos pide al abrir. Así no hay otra consulta a Google, y solo se ofrecen las que están libres.
+21. **Solo con Google es una opción, no otro código.** Con `googleOnly`, el servidor cierra lo demás: no manda ni recibe códigos, no acepta una reserva sin sesión de Google ni con un correo escrito, y deja de reconocer las sesiones que empezaron con un código. Cerrarlo solo en la página no serviría, porque cualquiera puede llamar a la API. En este modo entran también las cuentas de Google con un correo que Google no administra, como uno de Hotmail. De esas, Google no dice de quién es hoy el buzón, así que el contacto queda atado a la cuenta con la que empezó, por una huella de su identificador: otra cuenta con ese mismo correo no entra. Por lo mismo tampoco abre un contacto que alguien creó escribiendo ese correo. Si Google falla, quitar la opción devuelve el formulario y el código.
