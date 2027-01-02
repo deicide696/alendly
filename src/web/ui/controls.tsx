@@ -204,7 +204,7 @@ export function useProblems() {
   return {
     form,
     /** What is wrong with a field, once the person tried to go on. */
-    say: (problem: string | null | undefined) => (shown && problem) || undefined,
+    say: (problem: string | false | null | undefined) => (shown && problem) || undefined,
     /** Whether the person can go on. */
     pass: (...problems: unknown[]) => {
       const wrong = problems.some(Boolean)

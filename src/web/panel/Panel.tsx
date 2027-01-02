@@ -5,16 +5,18 @@ import { project } from '../project.ts'
 import { Button, Loading, LoadFailed, Notice, Title, useLoad } from '../ui/controls.tsx'
 import { GoogleDoor } from '../ui/GoogleButton.tsx'
 import { Appointments } from './Appointments.tsx'
+import { Clients } from './Clients.tsx'
 import { EventTypes } from './EventTypes.tsx'
 import { Schedule } from './Schedule.tsx'
 import { Settings } from './Settings.tsx'
 
 const TABS = {
   citas: 'Citas',
+  personas: project.settings.texts.clients,
   horario: 'Horario',
   tipos: 'Tipos de cita',
   ajustes: 'Ajustes',
-} as const
+}
 type Tab = keyof typeof TABS
 
 const readTab = (): Tab => {
@@ -79,6 +81,11 @@ export function Panel() {
     >
       <Warnings {...props} />
       {tab === 'citas' && <Appointments {...props} />}
+      {seen.has('personas') && (
+        <div hidden={tab !== 'personas'}>
+          <Clients {...props} />
+        </div>
+      )}
       {seen.has('horario') && (
         <div hidden={tab !== 'horario'}>
           <Schedule {...props} />

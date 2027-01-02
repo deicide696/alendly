@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { asGoogle, bookAsNew, nextMail, pickTime, privateLink, signIn } from './helpers.ts'
+import {
+  asGoogle,
+  bookAsNew,
+  nextMail,
+  onlyGoogle,
+  pickTime,
+  privateLink,
+  signIn,
+} from './helpers.ts'
 
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
 const nameField = (page: Page) => page.getByRole('textbox', { name: 'Tu nombre' })
@@ -156,16 +164,6 @@ async function bookTwoWeeks(privateToken: string): Promise<string> {
     })
   }
   return new Intl.DateTimeFormat('es-CO', { timeZone, weekday: 'long' }).format(first)
-}
-
-/** The same agenda, with `googleOnly` on in what the page is told. */
-async function onlyGoogle(page: Page): Promise<void> {
-  await page.route('**/*', async (route) => {
-    if (route.request().resourceType() !== 'document') return route.fallback()
-    const response = await route.fetch()
-    const body = (await response.text()).replace('"googleOnly":false', '"googleOnly":true')
-    await route.fulfill({ response, body })
-  })
 }
 
 test.describe('solo con Google', () => {

@@ -11,9 +11,12 @@ export const myTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 export const whatsappLabel = project.settings.support.whatsappLabel
 export const whatsappWords = whatsappLabel.charAt(0).toLowerCase() + whatsappLabel.slice(1)
 
-export function whatsappUrl(): string | null {
-  const { whatsapp, whatsappMessage } = project.settings.support
-  if (!whatsapp) return null
-  const text = whatsappMessage ? `?text=${encodeURIComponent(whatsappMessage)}` : ''
-  return `https://wa.me/${whatsapp}${text}`
+export function whatsappUrl(message = project.settings.support.whatsappMessage): string | null {
+  const { whatsapp } = project.settings.support
+  return whatsapp ? whatsappTo(whatsapp, message) : null
+}
+
+/** `number` with its country, only digits. */
+export function whatsappTo(number: string, message: string): string {
+  return `https://wa.me/${number}${message ? `?text=${encodeURIComponent(message)}` : ''}`
 }

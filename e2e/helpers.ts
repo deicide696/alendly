@@ -72,12 +72,16 @@ export async function pickTime(page: Page, index = 0): Promise<string> {
   }
 }
 
+let connections = 0
+
 export async function bookAsNew(
   page: Page,
   email: string,
   phone = '300 000 0001',
   minor?: string,
 ): Promise<{ time: string; link: string }> {
+  // Each one from their own connection: the agenda stops whoever books too many from one.
+  await page.setExtraHTTPHeaders({ 'cf-connecting-ip': `192.0.2.${++connections}` })
   await page.goto('/')
   const time = await pickTime(page)
   await page.getByRole('textbox', { name: 'Tu nombre' }).fill('Marta Prueba')
@@ -108,4 +112,14 @@ export async function privateLink(
     .inputValue()
   await panel.close()
   return link
+}
+
+/** The same agenda, with `googleOnly` on in what the page is told. */
+export async function onlyGoogle(page: Page): Promise<void> {
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback()
+    const response = await route.fetch()
+    const body = (await response.text()).replace('"googleOnly":false', '"googleOnly":true')
+    await route.fulfill({ response, body })
+  })
 }

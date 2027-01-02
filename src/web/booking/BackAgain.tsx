@@ -2,9 +2,12 @@ import type { MeAnswer, PublicEventType } from '../../shared/api.ts'
 import { formatDay, formatTime, formatWeekday } from '../../shared/format.ts'
 import { personFromGoogle } from '../google.ts'
 import { locale, myTimeZone, project, whatsappUrl } from '../project.ts'
-import { Button, Notice, useAction } from '../ui/controls.tsx'
+import { Button, Notice, Title, useAction } from '../ui/controls.tsx'
 import { GoogleButton, GoogleDoor, googleWorksHere } from '../ui/GoogleButton.tsx'
 import type { Visitor } from './visitor.ts'
+
+/** In the address of whoever said they had come before: nobody offers them a first appointment. */
+export const SAID_SO = 'vuelvo'
 
 /** For whoever this browser does not know yet: one button and they are in. */
 export function BeenHere({ onCode }: { onCode: () => void }) {
@@ -12,7 +15,7 @@ export function BeenHere({ onCode }: { onCode: () => void }) {
     return (
       <div class="been-here">
         <p>{project.settings.texts.returning}</p>
-        <GoogleDoor who="client" />
+        <GoogleDoor who="client" back={`${location.pathname}?${SAID_SO}=1`} />
       </div>
     )
   }
@@ -25,7 +28,7 @@ export function BeenHere({ onCode }: { onCode: () => void }) {
           ? `Para ingresar con ${unproven.email} necesitas un código.`
           : project.settings.texts.returning}
       </p>
-      {google && <GoogleButton who="client" />}
+      {google && <GoogleButton who="client" back={`${location.pathname}?${SAID_SO}=1`} />}
       <Button kind={google ? 'link' : undefined} onClick={onCode}>
         {google ? 'Ingresar sin Google' : 'Ingresar'}
       </Button>
@@ -58,6 +61,34 @@ export function NothingYet({ visitor }: { visitor: Visitor }) {
       )}
       {error && <Notice kind="error">{error.text}</Notice>}
     </>
+  )
+}
+
+/** They said they had come before, and nothing here has that address. */
+export function NotFoundYet({ visitor, onNew }: { visitor: Visitor; onNew: () => void }) {
+  const { error, run } = useAction()
+  const whatsapp = whatsappUrl(
+    'Hola. Ya he tenido citas contigo y quiero mi enlace para reservar en línea.',
+  )
+  return (
+    <section class="card narrow">
+      <Title>No encontramos tus citas</Title>
+      <p>
+        El correo <strong>{visitor.me!.emailHint}</strong> no está en la agenda.
+      </p>
+      <p class="actions">
+        {whatsapp && (
+          <a class="button primary" href={whatsapp} target="_blank" rel="noreferrer">
+            Pedir mi enlace por WhatsApp
+          </a>
+        )}
+        <Button onClick={() => void run(() => visitor.forget())}>Usar otra cuenta</Button>
+        <Button kind="link" onClick={onNew}>
+          Es mi primera cita
+        </Button>
+      </p>
+      {error && <Notice kind="error">{error.text}</Notice>}
+    </section>
   )
 }
 

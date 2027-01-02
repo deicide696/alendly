@@ -4,9 +4,15 @@ import { Button, CopyButton, Notice, useAction } from './controls.tsx'
 
 export const googleWorksHere = project.google && !inAppBrowser
 
+interface GoogleProps {
+  who: 'client' | 'host'
+  /** Where they go on, if it is not here. */
+  back?: string
+}
+
 /** The button, or what to do where Google does not let anybody in. */
-export function GoogleDoor({ who }: { who: 'client' | 'host' }) {
-  if (googleWorksHere) return <GoogleButton who={who} />
+export function GoogleDoor(props: GoogleProps) {
+  if (googleWorksHere) return <GoogleButton {...props} />
   if (!project.google) {
     return <Notice kind="error">Por ahora no se puede entrar: falta conectar Google.</Notice>
   }
@@ -21,11 +27,11 @@ export function GoogleDoor({ who }: { who: 'client' | 'host' }) {
 }
 
 /** Colours, letter and mark as Google asks: https://developers.google.com/identity/branding-guidelines */
-export function GoogleButton({ who }: { who: 'client' | 'host' }) {
+export function GoogleButton({ who, back }: GoogleProps) {
   const { busy, error, run } = useAction()
   return (
     <>
-      <Button class="google" busy={busy} onClick={() => void run(() => leaveForGoogle(who))}>
+      <Button class="google" busy={busy} onClick={() => void run(() => leaveForGoogle(who, back))}>
         {!busy && (
           <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
             <path

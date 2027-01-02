@@ -1,5 +1,6 @@
 import { project } from '../project.ts'
-import { NextAppointment, NothingYet } from './BackAgain.tsx'
+import { useSearch } from '../url.ts'
+import { NextAppointment, NotFoundYet, NothingYet, SAID_SO } from './BackAgain.tsx'
 import { BookingFlow } from './BookingFlow.tsx'
 import { NotMe } from './ThisDevice.tsx'
 import { useVisitor } from './visitor.ts'
@@ -12,6 +13,10 @@ export function PublicPage({ page }: { page: string }) {
   const visitor = useVisitor()
   const { me } = visitor
   const { welcome } = project.settings.texts
+  const [search, go] = useSearch()
+  if (me && !me.person && search.has(SAID_SO)) {
+    return <NotFoundYet visitor={visitor} onNew={() => go({ [SAID_SO]: null })} />
+  }
   return (
     <BookingFlow
       page={page}

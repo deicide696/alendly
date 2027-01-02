@@ -59,6 +59,25 @@ export class FakeServices {
       name: 'Marta Nuñez Prueba',
       hd: 'example.com',
     },
+    // They came before the agenda.
+    ines: {
+      email: 'ines@example.com',
+      email_verified: true,
+      name: 'Inés Prueba',
+      hd: 'example.com',
+    },
+    hugo: {
+      email: 'hugo@example.com',
+      email_verified: true,
+      name: 'Hugo Prueba',
+      hd: 'example.com',
+    },
+    ana: {
+      email: 'ana@example.com',
+      email_verified: true,
+      name: 'Ana Prueba',
+      hd: 'example.com',
+    },
     // A Google account over a mailbox that is not of Google.
     julian: { email: 'julian@example.org', email_verified: true, name: 'Julián Prueba' },
   }

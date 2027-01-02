@@ -1,6 +1,7 @@
 import { project } from '../project.ts'
 import { Shell } from '../ui/Shell.tsx'
 import { Title } from '../ui/controls.tsx'
+import { InvitationPage } from './InvitationPage.tsx'
 import { ManagePage } from './ManagePage.tsx'
 import { MyAppointments } from './MyAppointments.tsx'
 import { PrivatePage } from './PrivatePage.tsx'
@@ -8,6 +9,7 @@ import { PublicPage } from './PublicPage.tsx'
 
 const PAGES: Record<string, () => preact.JSX.Element> = {
   '/privado': PrivatePage,
+  '/invitacion': InvitationPage,
   '/citas': MyAppointments,
   '/cita': ManagePage,
 }

@@ -16,12 +16,12 @@ export const inAppBrowser =
     !(navigator as { standalone?: boolean }).standalone)
 
 /** Leaves for Google. This tab keeps where it was, because the "#" of a link never travels. */
-export async function leaveForGoogle(who: Who): Promise<void> {
+export async function leaveForGoogle(who: Who, to?: string): Promise<void> {
   const choose = sessionStorage.getItem(CHOOSE) !== null
   const { url } = await call<{ url: string }>('/google/sign-in', { for: who, choose })
   sessionStorage.removeItem(PERSON)
   if (location.pathname !== '/entrar') {
-    const back = `${location.pathname}${location.search}${location.hash}`
+    const back = to ?? `${location.pathname}${location.search}${location.hash}`
     sessionStorage.setItem(TRIP, JSON.stringify({ who, back }))
   }
   location.assign(url)
